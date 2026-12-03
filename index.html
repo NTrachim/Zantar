@@ -32,20 +32,17 @@
       container-type: inline-size;
     }
 
-    .stage > img,
-    .stage > canvas {
+    .stage > img, .stage > canvas {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
-      object-fit: contain;
       image-rendering: pixelated;
     }
 
     .dashboard {
       position: absolute;
       inset: 0;
-      /* The same pivot used to render the bus GIF: (240, 172) of 480 × 270. */
       transform-origin: 50% 63.7037%;
       pointer-events: none;
     }
@@ -54,11 +51,10 @@
       --pixel: clamp(2px, 0.26cqw, 5px);
       position: absolute;
       left: 62%;
-      top: 85%;
+      top: 88%;
       transform: translate(-50%, -50%);
       display: grid;
       grid-template-columns: 44px minmax(12px, 1fr) 44px;
-      align-items: stretch;
       width: clamp(104px, 14.5%, 210px);
       height: clamp(44px, 9%, 68px);
       padding: 0 var(--pixel);
@@ -97,9 +93,8 @@
 
     .radio button:hover { background: #112a1a; }
 
-    .radio button:focus-visible,
-    summary:focus-visible {
-      outline: 2px solid #c0ff92;
+    .radio button:focus-visible, summary:focus-visible {
+      outline: 2px solid #ffe29a;
       outline-offset: 2px;
     }
 
@@ -108,11 +103,8 @@
       width: 16px;
       height: 16px;
       background: #174326;
-      box-shadow:
-        -2px 0 #0b2816,
-        2px 0 #0b2816,
-        inset 2px 2px #62b957,
-        inset -2px -2px #081a0e;
+      box-shadow: -2px 0 #0b2816, 2px 0 #0b2816,
+                  inset 2px 2px #62b957, inset -2px -2px #081a0e;
     }
 
     .knob::after {
@@ -123,12 +115,6 @@
       width: 3px;
       height: 6px;
       background: #83df69;
-    }
-
-    #radio-power[aria-pressed="true"] .knob::after {
-      left: auto;
-      right: 4px;
-      background: #ceff8c;
     }
 
     .dial {
@@ -145,27 +131,59 @@
     .dial::after {
       content: "";
       position: absolute;
-      top: 3px;
       right: 3px;
+      top: 3px;
       width: 4px;
       height: 4px;
       background: #345b35;
     }
 
+    .radio[data-playing="true"] .dial {
+      border-top-color: #a1652b;
+      border-bottom-color: #513314;
+      background: repeating-linear-gradient(
+        90deg, #e5a64b 0 2px, #593718 2px 6px
+      );
+      box-shadow: 0 0 10px #ffb65775;
+    }
+
     .radio[data-playing="true"] .dial::after {
-      background: #d1ff8a;
-      box-shadow: -2px 0 #6eec55, 2px 0 #3a9d3b;
+      background: #fff3b8;
+      box-shadow: 0 0 7px 2px #ffbc5c;
+    }
+
+    .radio[data-playing="true"] .knob::after {
+      left: auto;
+      right: 4px;
+      background: #ffe09a;
+      box-shadow: 0 0 4px #ffbd61;
     }
 
     .next-icon {
-      width: 15px;
-      height: 11px;
+      position: relative;
+      width: 16px;
+      height: 12px;
+    }
+
+    .next-icon::before {
+      content: "";
+      position: absolute;
+      inset: 0 5px 0 0;
       background: currentColor;
       clip-path: polygon(
-        0 0, 20% 0, 20% 18%, 40% 18%, 40% 36%, 60% 36%,
-        60% 64%, 40% 64%, 40% 82%, 20% 82%, 20% 100%, 0 100%,
-        0 0, 80% 0, 100% 0, 100% 100%, 80% 100%, 80% 0
+        0 0, 20% 0, 20% 17%, 40% 17%, 40% 33%, 60% 33%,
+        60% 42%, 100% 42%, 100% 58%, 60% 58%, 60% 67%,
+        40% 67%, 40% 83%, 20% 83%, 20% 100%, 0 100%
       );
+    }
+
+    .next-icon::after {
+      content: "";
+      position: absolute;
+      right: 0;
+      width: 3px;
+      height: 100%;
+      background: currentColor;
     }
 
     .music-panel {
@@ -210,14 +228,14 @@
       </canvas>
 
       <div class="dashboard" id="dashboard">
-        <div class="radio" id="radio" role="group" aria-label="Space bus radio"
-             data-playing="false">
+        <div class="radio" id="radio" role="group"
+             aria-label="Space bus radio" data-playing="false">
           <button id="radio-power" type="button" aria-label="Radio playback"
                   aria-pressed="false" title="Play or pause">
             <span class="knob" aria-hidden="true"></span>
           </button>
           <span class="dial" aria-hidden="true"></span>
-          <button id="radio-next" type="button" aria-label="Next track"
+          <button id="radio-next" type="button" aria-label="Next shuffled track"
                   title="Next track">
             <span class="next-icon" aria-hidden="true"></span>
           </button>
@@ -240,22 +258,77 @@
 
   <script>
     const SOUNDCLOUD_URL = "https://soundcloud.com/rustynailstringslingers";
+    const FRAME_COUNT = 40;
+    const FRAME_MS = 70;
+    const SHEET_COLUMNS = 8;
+
     const gif = document.getElementById("bus-gif");
     const canvas = document.getElementById("bus-canvas");
     const dashboard = document.getElementById("dashboard");
     const radio = document.getElementById("radio");
     const power = document.getElementById("radio-power");
     const next = document.getElementById("radio-next");
-    const panel = document.getElementById("music-panel");
     const player = document.getElementById("soundcloud-player");
+    const panel = document.getElementById("music-panel");
     const status = document.getElementById("radio-status");
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
     let widget;
     let ready = false;
     let playing = false;
+    let queue = [];
+    let position = -1;
 
     document.getElementById("soundcloud-link").href = SOUNDCLOUD_URL;
+
+    function startBus() {
+      const sheet = new Image();
+      const context = canvas.getContext("2d");
+      if (!context) return;
+
+      const width = canvas.width;
+      const height = canvas.height;
+      context.imageSmoothingEnabled = false;
+
+      function drawFrame(index) {
+        const x = (index % SHEET_COLUMNS) * width;
+        const y = Math.floor(index / SHEET_COLUMNS) * height;
+        context.drawImage(sheet, x, y, width, height, 0, 0, width, height);
+
+        // Match the roll baked into this exact frame of the bus.
+        const cycle = 2 * Math.PI * index / FRAME_COUNT;
+        const roll = 0.9 * (2.2 * Math.sin(cycle) + 0.28 * Math.sin(2 * cycle));
+        dashboard.style.transform = `rotate(${-roll}deg)`;
+      }
+
+      sheet.onload = () => {
+        if (sheet.naturalWidth !== 3840 || sheet.naturalHeight !== 1350) return;
+
+        drawFrame(0);
+        canvas.hidden = false;
+        gif.hidden = true;
+
+        let start;
+        let previousFrame = 0;
+
+        function animate(now) {
+          start ??= now;
+          const index = reducedMotion.matches
+            ? 0
+            : Math.floor((now - start) / FRAME_MS) % FRAME_COUNT;
+
+          if (index !== previousFrame) {
+            drawFrame(index);
+            previousFrame = index;
+          }
+          requestAnimationFrame(animate);
+        }
+
+        requestAnimationFrame(animate);
+      };
+
+      sheet.src = "assets/zantar-frames.webp";
+    }
 
     function setPlaying(value) {
       playing = value;
@@ -268,36 +341,57 @@
       panel.open = true;
     }
 
-    power.addEventListener("click", () => {
-      if (!ready) {
-        showPlayer("The radio isn’t ready yet. You can also play from SoundCloud here.");
+    function shuffleTracks(tracks) {
+      const indexes = tracks.map((_, index) => index);
+      for (let i = indexes.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [indexes[i], indexes[j]] = [indexes[j], indexes[i]];
+      }
+      return indexes;
+    }
+
+    function playNext() {
+      if (!queue.length) {
+        widget.play();
         return;
       }
+
+      position = (position + 1) % queue.length;
+      if (queue.length === 1) {
+        widget.seekTo(0);
+      } else {
+        widget.skip(queue[position]);
+      }
+      widget.play();
+    }
+
+    function radioAvailable() {
+      if (ready) return true;
+      showPlayer("The radio isn’t ready yet. You can also open SoundCloud below.");
+      return false;
+    }
+
+    power.addEventListener("click", () => {
+      if (!radioAvailable()) return;
       if (playing) widget.pause();
+      else if (position < 0) playNext();
       else widget.play();
     });
 
     next.addEventListener("click", () => {
-      if (!ready) {
-        showPlayer("The radio isn’t ready yet. You can also choose a track here.");
+      if (!radioAvailable()) return;
+      if (queue.length < 2) {
+        showPlayer("No additional tracks are available in this embed.");
         return;
       }
-      widget.getSounds(tracks => {
-        if (!tracks || tracks.length < 2) {
-          showPlayer("SoundCloud only made one track available in this player.");
-          return;
-        }
-        widget.getCurrentSoundIndex(index => {
-          widget.skip((index + 1) % tracks.length);
-        });
-      });
+      playNext();
     });
 
     async function setupRadio() {
       const playerUrl = new URL("https://w.soundcloud.com/player/");
       playerUrl.searchParams.set("url", SOUNDCLOUD_URL);
       playerUrl.searchParams.set("auto_play", "false");
-      playerUrl.searchParams.set("color", "#7dff59");
+      playerUrl.searchParams.set("color", "#e5a64b");
       playerUrl.searchParams.set("show_artwork", "false");
       playerUrl.searchParams.set("show_comments", "false");
 
@@ -308,10 +402,12 @@
         const response = await fetch(endpoint, {
           signal: AbortSignal.timeout(5000)
         });
+
         if (response.ok) {
           const data = await response.json();
-          const embed = new DOMParser().parseFromString(data.html, "text/html");
-          const source = embed.querySelector("iframe")?.getAttribute("src");
+          const doc = new DOMParser().parseFromString(data.html, "text/html");
+          const source = doc.querySelector("iframe")?.getAttribute("src");
+
           if (source) {
             const url = new URL(source, playerUrl);
             const target = url.searchParams.get("url");
@@ -321,7 +417,7 @@
           }
         }
       } catch {
-        // Use the share URL directly if SoundCloud's lookup is unavailable.
+        // The share URL is also available as a fallback.
       }
 
       player.src = playerUrl.href;
@@ -329,105 +425,35 @@
 
       widget = SC.Widget(player);
       const events = SC.Widget.Events;
+
       widget.bind(events.READY, () => {
-        ready = true;
-        status.textContent = "";
+        widget.getSounds(tracks => {
+          queue = shuffleTracks(tracks || []);
+          ready = true;
+          status.textContent = "";
+        });
       });
+
       widget.bind(events.PLAY, () => {
         status.textContent = "";
         setPlaying(true);
       });
+
       widget.bind(events.PAUSE, () => setPlaying(false));
-      widget.bind(events.FINISH, () => setPlaying(false));
+
+      widget.bind(events.FINISH, () => {
+        setPlaying(false);
+        if (position >= 0 && queue.length > 1) playNext();
+      });
+
       widget.bind(events.ERROR, () => {
         setPlaying(false);
         showPlayer("This track could not play here. Try opening it on SoundCloud.");
       });
     }
 
-    async function setupBus() {
-      if (typeof ImageDecoder === "undefined") return;
-      if (!(await ImageDecoder.isTypeSupported("image/gif"))) return;
-
-      const frames = [];
-      let decoder;
-      let loopDuration = 0;
-
-      try {
-        const response = await fetch(gif.src);
-        if (!response.ok) return;
-
-        decoder = new ImageDecoder({
-          type: "image/gif",
-          data: await response.arrayBuffer()
-        });
-
-        await decoder.tracks.ready;
-        const frameCount = decoder.tracks.selectedTrack?.frameCount;
-        if (frameCount !== 40) return;
-
-        const scratch = document.createElement("canvas");
-        scratch.width = canvas.width;
-        scratch.height = canvas.height;
-        const scratchContext = scratch.getContext("2d");
-        scratchContext.imageSmoothingEnabled = false;
-
-        for (let index = 0; index < frameCount; index++) {
-          const { image } = await decoder.decode({ frameIndex: index });
-          try {
-            scratchContext.clearRect(0, 0, scratch.width, scratch.height);
-            scratchContext.drawImage(image, 0, 0, scratch.width, scratch.height);
-            loopDuration += image.duration > 0 ? image.duration / 1000 : 70;
-            frames.push({
-              bitmap: await createImageBitmap(scratch),
-              end: loopDuration
-            });
-          } finally {
-            image.close();
-          }
-        }
-      } catch {
-        for (const frame of frames) frame.bitmap.close();
-        return;
-      } finally {
-        decoder?.close();
-      }
-
-      const context = canvas.getContext("2d");
-      context.imageSmoothingEnabled = false;
-      let start;
-      let previousIndex = -1;
-
-      function animate(now) {
-        start ??= now;
-        const elapsed = (now - start) % loopDuration;
-        const index = reducedMotion.matches
-          ? 0
-          : frames.findIndex(frame => elapsed < frame.end);
-
-        if (index !== previousIndex) {
-          context.drawImage(frames[index].bitmap, 0, 0);
-
-          // Match the angle of the GIF frame currently on the canvas.
-          const cycle = 2 * Math.PI * index / frames.length;
-          const roll = 0.9 * (2.2 * Math.sin(cycle) + 0.28 * Math.sin(2 * cycle));
-          dashboard.style.transform = `rotate(${-roll}deg)`;
-          previousIndex = index;
-        }
-
-        requestAnimationFrame(animate);
-      }
-
-      context.drawImage(frames[0].bitmap, 0, 0);
-      canvas.hidden = false;
-      gif.hidden = true;
-      requestAnimationFrame(animate);
-    }
-
-    document.addEventListener("DOMContentLoaded", () => {
-      setupRadio();
-      setupBus().catch(() => {}); // Leave the regular GIF visible on failure.
-    });
+    startBus();
+    document.addEventListener("DOMContentLoaded", setupRadio);
   </script>
 </body>
 </html>
