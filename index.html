@@ -215,6 +215,18 @@
 
     .music-content a { color: inherit; }
     #radio-status:empty { display: none; }
+
+    /* Give the dial more room on phones held upright. */
+    @media (max-width: 600px) and (orientation: portrait) {
+      .stage {
+        overflow: visible;
+      }
+
+      .radio {
+        top: calc(88% + 5px);
+        width: clamp(128px, 34vw, 160px);
+      }
+    }
   </style>
 </head>
 <body>
@@ -295,7 +307,7 @@
         const y = Math.floor(index / SHEET_COLUMNS) * height;
         context.drawImage(sheet, x, y, width, height, 0, 0, width, height);
 
-        // Match the roll baked into this exact frame of the bus.
+        // Follow the roll baked into this exact frame.
         const cycle = 2 * Math.PI * index / FRAME_COUNT;
         const roll = 0.9 * (2.2 * Math.sin(cycle) + 0.28 * Math.sin(2 * cycle));
         dashboard.style.transform = `rotate(${-roll}deg)`;
@@ -417,7 +429,7 @@
           }
         }
       } catch {
-        // The share URL is also available as a fallback.
+        // Fall back to the original SoundCloud share URL.
       }
 
       player.src = playerUrl.href;
