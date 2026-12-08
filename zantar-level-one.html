@@ -29,7 +29,7 @@
     border:1px solid var(--line); background:var(--panel); padding:9px;
   }
   .inventory h2 { margin:0 0 6px; color:var(--green); font-size:14px; }
-  .inventory-toggle { display:none; }
+  #inventory-count { color:var(--muted); }
   .inventory-items { overflow:auto; min-height:0; }
   .inventory-items p { margin:4px 0; color:var(--muted); font-size:12px; }
   .inventory-list { list-style:none; margin:0; padding:0; }
@@ -46,18 +46,15 @@
     max-width:min(900px,max(min(100%,224px),calc((100dvh - var(--game-chrome,0px)) * 26 / 17)));
   }
   @media (max-width:680px) {
-    .play-area { display:block; }
-    .screen { margin-inline:auto; }
-    .inventory-content { position:static; padding:0; border-block:0; }
-    .inventory h2 { display:none; }
-    .inventory-toggle {
-      display:block; align-self:flex-start; min-height:34px; padding:5px 10px;
-      background:none; border:0; color:var(--green); font-size:12px;
-    }
-    .inventory-toggle::before { content:"▸ "; }
-    .inventory-toggle[aria-expanded="true"]::before { content:"▾ "; }
-    .inventory-items { max-height:min(110px,20dvh); padding:0 10px 5px; }
-    .inventory:not([data-expanded]) .inventory-items { display:none; }
+    .play-area { gap:6px; }
+    .inventory { flex-basis:clamp(67px,20vw,100px); }
+    .screen { flex-basis:calc(100% - clamp(67px,20vw,100px) - 6px); }
+  }
+  @media (max-width:680px), (orientation:landscape) and (max-height:540px) {
+    .inventory-content { padding:5px 3px; text-align:center; }
+    .inventory h2 { font-size:10px; margin-bottom:3px; overflow-wrap:anywhere; }
+    .inventory-items p { font-size:10px; }
+    .inventory-list li { grid-template-columns:minmax(0,1fr); justify-items:center; gap:2px; font-size:10px; overflow-wrap:anywhere; }
   }
   canvas { display:block; width:100%; height:auto; image-rendering:pixelated; touch-action:none; }
   .screen[data-meadow-look] #field {
@@ -149,6 +146,22 @@
     .card h2 { font-size:clamp(18px,4vw,26px); }
     .card p { margin:5px 0 7px; }
   }
+  @media (orientation:landscape) and (max-height:540px) {
+    main { display:grid; grid-template-columns:clamp(68px,12vw,100px) minmax(0,1fr) auto; column-gap:7px; }
+    main > header, main > .hud, main > footer { grid-column:1 / -1; }
+    main > header { grid-row:1; }
+    main > .hud { grid-row:2; }
+    header { padding-bottom:4px; gap:6px; }
+    header :is(button,.button-link) { font-size:11px; padding:4px 7px; }
+    .logo { width:clamp(115px,21vw,165px); }
+    .play-area { display:contents; }
+    .inventory { grid-area:3 / 1; }
+    .screen { grid-area:3 / 2; width:100%; justify-self:center; align-self:start; }
+    .touch { grid-area:3 / 3; align-self:center; margin:0; padding:0 2px; }
+    .thumbstick { width:clamp(62px,21dvh,85px); height:auto; aspect-ratio:1; }
+    footer { grid-row:4; font-size:12px; }
+    .touch-help { display:none; }
+  }
 </style>
 <main>
   <header>
@@ -172,10 +185,7 @@
   <div class="play-area">
     <aside class="inventory" id="inventory" aria-label="Inventory">
       <div class="inventory-content" id="inventory-content">
-        <h2>Inventory</h2>
-        <button class="inventory-toggle" id="inventory-toggle" type="button" aria-expanded="false" aria-controls="inventory-items">
-          Inventory (<span id="inventory-count">0</span>)
-        </button>
+        <h2>Inventory <span id="inventory-count">0</span></h2>
         <div class="inventory-items" id="inventory-items" role="region" aria-label="Collected items" tabindex="0">
           <p id="inventory-empty">No items collected.</p>
           <ul class="inventory-list" id="inventory-list" aria-label="Collected items"></ul>
@@ -783,14 +793,14 @@ function enterRoom() {
   return true;
 }
 
-function exploreRoom(dx,dy,dt) {
+function exploreRoom(dx,dy,dt,movementScale=1) {
   if(forestKeys.includes(interior.key)) {
-    exploreTrail(dx,dy,dt);
+    exploreTrail(dx,dy,dt,movementScale);
     return;
   }
   const {cube,key,door}=interior;
   const {left,top,right,bottom}=roomFloor;
-  const length=Math.hypot(dx,dy)||1, speed=88-eaten*2, r=radius();
+  const length=Math.hypot(dx,dy)||1, speed=(88-eaten*2)*movementScale, r=radius();
   if(dx||dy) {
     cube.dx=dx/length; cube.dy=dy/length;
     cube.x=Math.max(left+r,Math.min(right-r,cube.x+cube.dx*speed*dt));
@@ -885,13 +895,13 @@ function enterTrail() {
   return true;
 }
 
-function exploreTrail(dx,dy,dt) {
+function exploreTrail(dx,dy,dt,movementScale=1) {
   const {cube,direction,edge}=interior, r=radius();
   const length=Math.hypot(dx,dy)||1;
   if(dx||dy) {
     cube.dx=dx/length; cube.dy=dy/length;
-    cube.x=Math.max(4+r,Math.min(W-4-r,cube.x+cube.dx*88*dt));
-    cube.y=Math.max(26+r,Math.min(H-26-r,cube.y+cube.dy*88*dt));
+    cube.x=Math.max(4+r,Math.min(W-4-r,cube.x+cube.dx*88*dt*movementScale));
+    cube.y=Math.max(26+r,Math.min(H-26-r,cube.y+cube.dy*88*dt*movementScale));
   }
   if(dx*direction<0 && Math.abs(cube.x-edge)<=r+.5 && Math.abs(cube.y-trailGate.y)<14) {
     player.x=direction<0 ? 22 : W-22;
@@ -1339,14 +1349,15 @@ function updateWorld(dt) {
   for(const key of held) { const d=directionKeys.get(key); dx+=d[0]; dy+=d[1]; }
   if(stickDirection) { dx+=stickDirection[0]; dy+=stickDirection[1]; }
   if(swipe?.direction) { dx+=swipe.direction[0]; dy+=swipe.direction[1]; }
+  const movementScale=stickDirection && !held.size && !swipe?.direction ? stickDirection[2] : 1;
   if(interior) {
-    exploreRoom(dx,dy,dt);
+    exploreRoom(dx,dy,dt,movementScale);
     return;
   }
   if(dx||dy) {
     const length=Math.hypot(dx,dy);
     player.dx=dx/length; player.dy=dy/length;
-    const speed=88-eaten*2;
+    const speed=(88-eaten*2)*movementScale;
     move(player,player.dx*speed*dt,player.dy*speed*dt,radius());
     if(enterRoom()) return;
     if(enterBus()) return;
@@ -1994,22 +2005,21 @@ function tick(now) {
 
 function fitPlayfield() {
   const chrome=document.querySelectorAll("main > header, main > .hud, main > footer, main > .touch");
-  const inventory=$("inventory-content");
   const verticalMargin=style=>parseFloat(style.marginTop)+parseFloat(style.marginBottom);
   const resize=()=>{
     const body=getComputedStyle(document.body);
     let height=parseFloat(body.paddingTop)+parseFloat(body.paddingBottom)+1;
     for(const element of chrome) {
       const style=getComputedStyle(element);
-      if(style.display!=="none") height+=element.getBoundingClientRect().height+verticalMargin(style);
+      if(style.display!=="none" && style.gridColumnStart!=="3") {
+        height+=element.getBoundingClientRect().height+verticalMargin(style);
+      }
     }
-    if(getComputedStyle(inventory).position!=="absolute") height+=inventory.getBoundingClientRect().height;
     $("screen").style.setProperty("--game-chrome",`${Math.ceil(height)}px`);
   };
   if(typeof ResizeObserver==="function") {
     const observer=new ResizeObserver(resize);
     for(const element of chrome) observer.observe(element);
-    observer.observe(inventory);
   }
   window.addEventListener("resize",resize);
   resize();
@@ -2065,10 +2075,6 @@ $("action").onclick=()=>overlayAction?.();
 $("pause").onclick=togglePause;
 $("sound").onclick=()=>setSound(!sound);
 $("scores").onclick=$("end-scores").onclick=openScores;
-$("inventory-toggle").onclick=()=>{
-  const expanded=$("inventory").toggleAttribute("data-expanded");
-  $("inventory-toggle").setAttribute("aria-expanded",String(expanded));
-};
 $("close-scores").onclick=()=>$("scoreboard").close();
 $("save-score").onclick=saveScore;
 $("initials").addEventListener("keydown",e=>{
@@ -2097,17 +2103,18 @@ function updateStick(event) {
   const bounds=thumbstick.getBoundingClientRect();
   const dx=event.clientX-bounds.left-bounds.width/2;
   const dy=event.clientY-bounds.top-bounds.height/2;
-  const distance=Math.hypot(dx,dy), reach=bounds.width*.29;
+  const distance=Math.hypot(dx,dy), reach=bounds.width*.29, deadZone=bounds.width*.11;
   const scale=distance?Math.min(1,reach/distance):0;
   thumbstick.style.setProperty("--stick-x",`${dx*scale}px`);
   thumbstick.style.setProperty("--stick-y",`${dy*scale}px`);
-  if(distance<bounds.width*.11) {
+  if(distance<=deadZone) {
     stickDirection=null;
     return;
   }
   const octant=Math.PI/4;
   const angle=Math.round(Math.atan2(dy,dx)/octant)*octant;
-  stickDirection=[Math.round(Math.cos(angle)),Math.round(Math.sin(angle))];
+  const pressure=Math.min(1,(distance-deadZone)/(reach-deadZone));
+  stickDirection=[Math.round(Math.cos(angle)),Math.round(Math.sin(angle)),.45+.45*pressure];
 }
 
 function releaseStick(pointerId=stickPointer) {
