@@ -49,35 +49,35 @@
     }
 
     .radio {
-      --pixel: clamp(2px, 0.26cqw, 5px);
       position: absolute;
       left: 62%;
       top: 88%;
       transform: translate(-50%, -50%);
       display: grid;
-      grid-template-columns: 44px minmax(12px, 1fr) 44px;
+      grid-template-columns: 44px minmax(8px, 1fr) 44px;
       width: clamp(104px, 14.5%, 210px);
       height: clamp(44px, 9%, 68px);
-      padding: 0 var(--pixel);
-      background: #030a06;
+      padding: 0 2px;
+      border: 1px solid #82774a;
+      border-radius: 999px;
+      background: linear-gradient(#57553a, #343b28 38%, #1c251b 67%, #10160f);
       box-shadow:
-        0 calc(-1 * var(--pixel)) #15482a,
-        0 var(--pixel) #061b10,
-        calc(-1 * var(--pixel)) 0 #0a2c19,
-        var(--pixel) 0 #0a2c19,
-        inset 0 var(--pixel) #286c38,
-        inset 0 calc(-1 * var(--pixel)) #0c2718;
+        0 3px 0 1px #100f08,
+        0 5px 8px #000a,
+        inset 0 1px #b2a26c,
+        inset 0 -2px #0b110c;
       pointer-events: auto;
     }
 
     .radio::before {
       content: "";
       position: absolute;
-      top: 0;
-      left: 8%;
-      width: 28%;
-      height: var(--pixel);
-      background: #64c759;
+      top: 5px;
+      left: 22%;
+      right: 22%;
+      height: 1px;
+      border-radius: 50%;
+      background: linear-gradient(90deg, transparent, #bbad7c90, transparent);
       pointer-events: none;
     }
 
@@ -87,12 +87,13 @@
       min-width: 0;
       padding: 0;
       border: 0;
+      border-radius: 999px;
       background: transparent;
-      color: #80d76a;
+      color: #c8b77f;
       cursor: pointer;
     }
 
-    .radio button:hover { background: #112a1a; }
+    .radio button:hover { background: #d8c1771f; }
 
     .radio button:focus-visible, summary:focus-visible {
       outline: 2px solid #ffe29a;
@@ -101,51 +102,57 @@
 
     .knob {
       position: relative;
-      width: 16px;
-      height: 16px;
-      background: #174326;
-      box-shadow: -2px 0 #0b2816, 2px 0 #0b2816,
-                  inset 2px 2px #62b957, inset -2px -2px #081a0e;
+      width: 20px;
+      height: 20px;
+      border: 1px solid #b6aa73;
+      border-radius: 50%;
+      background: radial-gradient(circle at 34% 27%, #7e8254, #454f34 58%, #242d1e);
+      box-shadow: 0 0 0 2px #161b12, 0 2px 2px #0b110a;
     }
 
     .knob::after {
       content: "";
       position: absolute;
-      top: 5px;
-      left: 4px;
-      width: 3px;
-      height: 6px;
-      background: #83df69;
+      top: 4px;
+      left: 8px;
+      width: 2px;
+      height: 7px;
+      border-radius: 2px;
+      background: #c9bc81;
+      transform-origin: center 5px;
+      transform: rotate(-38deg);
     }
 
     .dial {
       position: relative;
       align-self: center;
-      height: 14px;
-      border-top: 2px solid #226034;
-      border-bottom: 2px solid #0b2816;
-      background: repeating-linear-gradient(
-        90deg, #1b4a2a 0 2px, #081a0e 2px 6px
-      );
+      height: 15px;
+      overflow: hidden;
+      border: 1px solid #81714b;
+      border-radius: 999px;
+      background:
+        linear-gradient(180deg, #a9a9762b, transparent 48%, #0007),
+        repeating-linear-gradient(90deg, #444a30 0 1px, #151e13 1px 5px);
+      box-shadow: inset 0 0 3px #080c07, 0 1px #11130d;
     }
 
     .dial::after {
       content: "";
       position: absolute;
-      right: 3px;
-      top: 3px;
-      width: 4px;
-      height: 4px;
-      background: #345b35;
+      right: 24%;
+      top: 2px;
+      bottom: 2px;
+      width: 2px;
+      border-radius: 2px;
+      background: #918856;
     }
 
     .radio[data-playing="true"] .dial {
-      border-top-color: #a1652b;
-      border-bottom-color: #513314;
-      background: repeating-linear-gradient(
-        90deg, #e5a64b 0 2px, #593718 2px 6px
-      );
-      box-shadow: 0 0 10px #ffb65775;
+      border-color: #cea557;
+      background:
+        linear-gradient(180deg, #ffdd914b, transparent 48%, #311b0782),
+        repeating-linear-gradient(90deg, #e8b75e 0 1px, #624423 1px 5px);
+      box-shadow: inset 0 0 3px #593717, 0 0 8px #ffb6578a;
     }
 
     .radio[data-playing="true"] .dial::after {
@@ -154,8 +161,7 @@
     }
 
     .radio[data-playing="true"] .knob::after {
-      left: auto;
-      right: 4px;
+      transform: rotate(38deg);
       background: #ffe09a;
       box-shadow: 0 0 4px #ffbd61;
     }
