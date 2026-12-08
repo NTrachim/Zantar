@@ -6,7 +6,7 @@
 <style>
   :root { color-scheme: dark; --ink:#050405; --panel:#0f150e; --line:#40512b; --green:#b8dd63; --gold:#f5bd72; --muted:#bbc491; }
   * { box-sizing:border-box; }
-  body { margin:0; min-height:100svh; display:grid; place-items:center; padding:20px 12px; color:#e7e5b2; background:#000; font:15px/1.4 "Courier New",monospace; }
+  body { margin:0; min-height:100svh; min-height:100dvh; display:grid; place-items:center; padding:20px 12px; color:#e7e5b2; background:#000; font:15px/1.4 "Courier New",monospace; }
   main { width:min(100%,900px); }
   header, .hud, footer { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
   header { padding:0 0 13px; }
@@ -22,7 +22,11 @@
   .meadow-effects { display:flex; flex-wrap:wrap; gap:10px; color:#e0b9dc; }
   .meadow-effects[hidden] { display:none; }
   #health { color:#e38b66; letter-spacing:.15em; }
-  .screen { position:relative; overflow:hidden; background:var(--ink); border:1px solid var(--line); border-top:0; }
+  .screen {
+    position:relative; overflow:hidden; margin-inline:auto; background:var(--ink); border:1px solid var(--line); border-top:0;
+    max-width:max(min(100%,224px),calc((100svh - var(--game-chrome,0px)) * 26 / 17));
+    max-width:max(min(100%,224px),calc((100dvh - var(--game-chrome,0px)) * 26 / 17));
+  }
   canvas { display:block; width:100%; height:auto; image-rendering:pixelated; touch-action:none; }
   .screen[data-meadow-look] #field {
     transform:translate(var(--sway-x,0),var(--sway-y,0)) rotate(var(--sway-angle,0deg)) scale(var(--sway-scale,1));
@@ -83,6 +87,18 @@
     .card { padding:9px; }
     .card p { margin:5px 0 7px; }
     .card-actions { font-size:12px; }
+  }
+  @media (max-height:540px) {
+    body { padding-block:8px; }
+    header { padding-bottom:6px; }
+    .hud { padding-block:4px; }
+    footer { margin-top:6px; }
+    .touch { grid-template-columns:repeat(4,44px); margin-top:6px; }
+    .touch button:first-child, .touch button:nth-child(2) { grid-column:auto; }
+    .overlay { padding:7px; }
+    .card { padding:9px; }
+    .card h2 { font-size:clamp(18px,4vw,26px); }
+    .card p { margin:5px 0 7px; }
   }
 </style>
 <main>
@@ -225,7 +241,7 @@ let bossSpawned = false, time = 0, ascend = 0, last = 0, audio = null, sound = t
 let swipe = null, overlayAction;
 let interior = null, busExitLatch = false;
 let lua = null;
-let mushroomsEaten=false, circleUsed=false, rainbowTime=0, slowTime=0, rainbowIndex=0;
+let mushroomsArmed=true, circleUsed=false, rainbowTime=0, slowTime=0, rainbowIndex=0;
 let meadowPhase=0;
 let audioOutput, musicOutput, audioRequest = 0;
 const musicParts = new Map();
@@ -313,6 +329,30 @@ function tone(notes, wave = "square") {
     osc.connect(gain).connect(audioOutput);
     osc.start(start);
     osc.stop(start + duration);
+  }
+}
+
+function updateLuaBarks(elapsed) {
+  if(!lua || state!=="play" || !sound || !audio || audio.state!=="running") return;
+  lua.barkIn-=elapsed;
+  if(lua.barkIn>0) return;
+  lua.barkIn=22+Math.random()*18;
+  const now=audio.currentTime;
+  for(const [offset,pitch,volume] of [[0,260,.065],[.17,230,.052]]) {
+    const start=now+offset;
+    const voice=audio.createOscillator(), throat=audio.createBiquadFilter(), envelope=audio.createGain();
+    voice.type="sawtooth";
+    voice.frequency.setValueAtTime(pitch,start);
+    voice.frequency.exponentialRampToValueAtTime(105,start+.092);
+    throat.type="bandpass";
+    throat.frequency.value=790;
+    throat.Q.value=.8;
+    envelope.gain.setValueAtTime(.001,start);
+    envelope.gain.exponentialRampToValueAtTime(volume,start+.012);
+    envelope.gain.exponentialRampToValueAtTime(.001,start+.106);
+    voice.connect(throat).connect(envelope).connect(audioOutput);
+    voice.start(start);
+    voice.stop(start+.11);
   }
 }
 
@@ -604,7 +644,7 @@ function start() {
   score=0; chieftains=0; health=3; fence=null; scoreSubmitted=false;
   collected.clear();
   lua=null;
-  mushroomsEaten=false;
+  mushroomsArmed=true;
   circleUsed=false;
   rainbowTime=0;
   slowTime=0;
@@ -708,7 +748,7 @@ function exploreRoom(dx,dy,dt) {
     hud();
     tone([[440,0,.07],[660,.065,.09],[880,.13,.12]],"triangle");
     if(item.id==="lua") {
-      lua={x:item.x,y:item.y,facing:1,side:1,walking:false,boarded:false};
+      lua={x:item.x,y:item.y,facing:1,side:1,walking:false,boarded:false,barkIn:5+Math.random()*3};
       $("hint").textContent="Lua joined the band!  +1,000";
     } else {
       $("hint").textContent="Picked up "+item.name+"  +"+points.format(item.points);
@@ -744,12 +784,15 @@ function enterTrail() {
   if(nearEdge<=trailGate.hedge+radius()+1 && Math.abs(player.y-trailGate.y)<=5 &&
      !blocked(player.x,trailGate.y,radius())) player.y=trailGate.y;
   if(Math.abs(player.y-trailGate.y)+radius()>trailGate.half || nearEdge>4+radius()+3.1) return false;
-  interior={key:west?"westTrail":"eastTrail",direction,edge,
+  interior={key:west?"westTrail":"eastTrail",direction,edge,luaLap:Math.PI,
     cube:{x:edge+direction*(radius()+12),y:trailGate.y,dx:direction,dy:0,safe:0}};
-  if(west) stageParty(interior.cube,edge-2,trailGate.y);
+  if(west) {
+    mushroomsArmed=true;
+    stageParty(interior.cube,edge-2,trailGate.y);
+  }
   $("hint").textContent=west
-    ? "West meadow. Red-and-white mushrooms grow at the far end."
-    : "East meadow. Bring your bandmates to the circle in the grass.";
+    ? "West meadow. Strange and beautiful mushrooms appear to grow at the far end."
+    : "East meadow. Join the bandmates circled in the grass.";
   return true;
 }
 
@@ -770,13 +813,18 @@ function exploreTrail(dx,dy,dt) {
     $("hint").textContent="Back in the village.";
     return;
   }
-  if(interior.key==="westTrail") followParty(cube,dt);
-  if(interior.key==="westTrail" && !mushroomsEaten &&
-     mushrooms.some(([x,y])=>Math.hypot(cube.x-x,cube.y-y)<r+8)) {
-    mushroomsEaten=true;
-    rainbowTime=meadowDuration;
-    $("hint").textContent="Rainbow phase! Zantar and the band can pass through enemies.";
-    tone([[196,0,.15],[261,.1,.15],[329,.2,.2],[392,.3,.25]],"triangle");
+  if(interior.key==="westTrail") {
+    followParty(cube,dt);
+    const nearPatch=mushrooms.some(([x,y])=>Math.hypot(cube.x-x,cube.y-y)<r+8);
+    if(!nearPatch) mushroomsArmed=true;
+    if(nearPatch && mushroomsArmed && rainbowTime<=0) {
+      mushroomsArmed=false;
+      rainbowTime=meadowDuration;
+      $("hint").textContent="Rainbow phase! Zantar and the band can pass through enemies.";
+      tone([[196,0,.15],[261,.1,.15],[329,.2,.2],[392,.3,.25]],"triangle");
+    }
+  } else if(lua) {
+    interior.luaLap=(interior.luaLap+dt*1.65)%(2*Math.PI);
   }
   if(interior.key==="eastTrail" && !circleUsed && Math.hypot(cube.x-circle.x,cube.y-circle.y)<28) {
     if(!band.length) {
@@ -1127,11 +1175,16 @@ function showMeadowTimers() {
 function update(dt,elapsed=dt) {
   const active=["play","ascend","boarding","takeoff"].includes(state);
   const rate=slowTime>0?slowRate:1;
+  const rainbowWasActive=rainbowTime>0;
   if(active) {
     rainbowTime=Math.max(0,rainbowTime-elapsed);
     slowTime=Math.max(0,slowTime-elapsed);
   }
   updateWorld(dt*rate);
+  if(rainbowWasActive && rainbowTime===0 && interior?.key==="westTrail") {
+    $("hint").textContent="The mushrooms have grown back.";
+  }
+  updateLuaBarks(elapsed);
   if(rainbowTime<=0 && slowTime<=0) meadowPhase=0;
   else if(active) meadowPhase+=dt*rate;
   if(active) updateRainbow(elapsed);
@@ -1655,12 +1708,18 @@ function drawBonusItem(item) {
 
 function drawMushroom(x,y,index) {
   const width=index%2?12:16;
+  const pulse=reducedMotion?.matches?0:Math.sin(time*2.9+index*.65);
+  ctx.globalAlpha=.15+pulse*.035;
+  rect(x-width/2-6,y-14,width+12,23,"#1266ef");
+  ctx.globalAlpha=.25+pulse*.06;
+  rect(x-width/2-3,y-12,width+6,16,"#207dff");
+  ctx.globalAlpha=1;
   rect(x-width/2,y+2,width,4,"#283b26");
-  rect(x-2,y-3,4,8,"#dfd4b3");
-  rect(x-width/2,y-6,width,5,"#ac353e");
-  rect(x-width/2+2,y-10,width-4,5,"#e5535c");
-  rect(x-width/2+4,y-9,2,2,"#fff2ca");
-  rect(x+2,y-7,2,3,"#fff2ca");
+  rect(x-2,y-3,4,8,"#6dc5fa");
+  rect(x-width/2,y-6,width,5,"#247eff");
+  rect(x-width/2+2,y-10,width-4,5,"#49d2ff");
+  rect(x-width/2+4,y-9,2,2,"#c1faff");
+  rect(x+2,y-7,2,3,"#dcfbff");
 }
 
 function drawMeadowCircle() {
@@ -1713,10 +1772,16 @@ function drawTrail() {
   rect(197,154,18,10,"#6c5435");
   rect(195,152,22,5,"#a58350");
   if(interior.key==="westTrail") {
-    if(!mushroomsEaten) mushrooms.forEach(([x,y],index)=>drawMushroom(x,y,index));
+    if(rainbowTime<=0) mushrooms.forEach(([x,y],index)=>drawMushroom(x,y,index));
     drawIndoorParty();
   } else {
     drawMeadowCircle();
+    if(lua) {
+      const lap=reducedMotion?.matches?Math.PI:interior.luaLap;
+      const x=circle.x+46*Math.cos(lap);
+      const y=circle.y+35*Math.sin(lap);
+      drawLua(x,y,Math.sin(lap)>.01?-1:1,state==="play");
+    }
   }
   drawPlayer(cube);
 }
@@ -1806,6 +1871,26 @@ function tick(now) {
   updateMeadowLook();
   render();
   requestAnimationFrame(tick);
+}
+
+function fitPlayfield() {
+  const chrome=document.querySelectorAll("main > header, main > .hud, main > footer, main > .touch");
+  const verticalMargin=style=>parseFloat(style.marginTop)+parseFloat(style.marginBottom);
+  const resize=()=>{
+    const body=getComputedStyle(document.body);
+    let height=parseFloat(body.paddingTop)+parseFloat(body.paddingBottom)+1;
+    for(const element of chrome) {
+      const style=getComputedStyle(element);
+      if(style.display!=="none") height+=element.getBoundingClientRect().height+verticalMargin(style);
+    }
+    $("screen").style.setProperty("--game-chrome",`${Math.ceil(height)}px`);
+  };
+  if(typeof ResizeObserver==="function") {
+    const observer=new ResizeObserver(resize);
+    for(const element of chrome) observer.observe(element);
+  }
+  window.addEventListener("resize",resize);
+  resize();
 }
 
 function drawLogo() {
@@ -1905,6 +1990,7 @@ for(const event of ["pointerup","pointercancel","lostpointercapture"]) {
 }
 drawLogo();
 round();
+fitPlayfield();
 overlayAction=start;
 requestAnimationFrame(tick);
 </script>
