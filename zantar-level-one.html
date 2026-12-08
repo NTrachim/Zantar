@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zantar · The Video Game</title>
+<title>Zantar the Arcade Game</title>
 <style>
   :root { color-scheme: dark; --ink:#050405; --panel:#0f150e; --line:#40512b; --green:#b8dd63; --gold:#f5bd72; --muted:#bbc491; }
   * { box-sizing:border-box; }
@@ -30,7 +30,10 @@
   }
   .inventory h2 { margin:0 0 6px; color:var(--green); font-size:14px; }
   #inventory-count { color:var(--muted); }
-  .inventory-items { overflow:auto; min-height:0; }
+  .inventory-items {
+    flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto;
+    touch-action:pan-y; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch;
+  }
   .inventory-items p { margin:4px 0; color:var(--muted); font-size:12px; }
   .inventory-list { list-style:none; margin:0; padding:0; }
   .inventory-list li {
@@ -38,7 +41,7 @@
     padding:4px 0; color:#e7e5b2; font-size:12px; line-height:1.25;
   }
   .inventory-list li + li { border-top:1px solid #263622; }
-  .inventory-list .item-sprite { width:24px; height:24px; }
+  .inventory-list .item-sprite { width:24px; height:24px; pointer-events:none; touch-action:auto; }
   .screen {
     position:relative; flex:0 1 100%; min-width:0; overflow:hidden;
     background:var(--ink); border:1px solid var(--line); border-top:0;
@@ -56,7 +59,8 @@
     .inventory-items p { font-size:10px; }
     .inventory-list li { grid-template-columns:minmax(0,1fr); justify-items:center; gap:2px; font-size:10px; overflow-wrap:anywhere; }
   }
-  canvas { display:block; width:100%; height:auto; image-rendering:pixelated; touch-action:none; }
+  canvas { display:block; width:100%; height:auto; image-rendering:pixelated; }
+  #field { touch-action:none; }
   .screen[data-meadow-look] #field {
     transform:translate(var(--sway-x,0),var(--sway-y,0)) rotate(var(--sway-angle,0deg)) scale(var(--sway-scale,1));
   }
@@ -147,7 +151,7 @@
     .card p { margin:5px 0 7px; }
   }
   @media (orientation:landscape) and (max-height:540px) {
-    main { display:grid; grid-template-columns:clamp(68px,12vw,100px) minmax(0,1fr) auto; column-gap:7px; }
+    main { display:grid; grid-template-columns:clamp(68px,12vw,100px) minmax(0,1fr) clamp(96px,17vw,140px); column-gap:7px; }
     main > header, main > .hud, main > footer { grid-column:1 / -1; }
     main > header { grid-row:1; }
     main > .hud { grid-row:2; }
@@ -156,8 +160,12 @@
     .logo { width:clamp(115px,21vw,165px); }
     .play-area { display:contents; }
     .inventory { grid-area:3 / 1; }
-    .screen { grid-area:3 / 2; width:100%; justify-self:center; align-self:start; }
-    .touch { grid-area:3 / 3; align-self:center; margin:0; padding:0 2px; }
+    .screen {
+      grid-area:3 / 2; width:100%; max-width:none;
+      height:max(120px,calc(100dvh - var(--game-chrome,0px)));
+    }
+    #field { position:absolute; inset:0; width:100%; height:100%; }
+    .touch { grid-area:3 / 3; align-self:center; justify-self:start; margin:0 0 0 5px; padding:0; }
     .thumbstick { width:clamp(62px,21dvh,85px); height:auto; aspect-ratio:1; }
     footer { grid-row:4; font-size:12px; }
     .touch-help { display:none; }
@@ -165,7 +173,7 @@
 </style>
 <main>
   <header>
-    <h1><canvas class="logo" id="logo" width="78" height="15" role="img" aria-label="Zantar">Zantar</canvas><small>THE VIDEO GAME</small></h1>
+    <h1><canvas class="logo" id="logo" width="78" height="15" role="img" aria-label="Zantar">Zantar</canvas><small>THE ARCADE GAME</small></h1>
     <div class="tools">
       <button id="sound" type="button" aria-pressed="true">Sound on</button>
       <button id="pause" type="button">Pause</button>
@@ -236,9 +244,14 @@
 <script>
 "use strict";
 const canvas = document.getElementById("field");
-const ctx = canvas.getContext("2d");
+const display = canvas.getContext("2d");
+const world = document.createElement("canvas");
+const landscapeCamera=window.matchMedia?.("(orientation:landscape) and (max-height:540px)");
+world.width=canvas.width;
+world.height=canvas.height;
+const ctx = world.getContext("2d");
 const $ = id => document.getElementById(id);
-const PIXEL = 2, W = canvas.width * PIXEL, H = canvas.height * PIXEL, TILE = 16;
+const PIXEL = 2, W = world.width * PIXEL, H = world.height * PIXEL, TILE = 16;
 const COLS = W / TILE, ROWS = H / TILE, MEALS = 4;
 const buildings = [
   {x:2,y:2,w:5,h:3,room:"lead",skull:true}, {x:2,y:7,w:4,h:3,room:"rhythm",skull:true},
@@ -252,26 +265,26 @@ const rooms = {
   bass: {name:"Todd", role:"bass", color:"#ab9adc", line:"Im all like whatever"},
   drums: {name:"Nate", role:"drums", hair:true, beard:true, color:"#a3c875", line:"Far out!"}
 };
-const luaBonus = {id:"lua",name:"Lua the dog",points:1000,x:275,y:134,ink:"#d3a477",
+const luaBonus = {id:"lua",name:"Lua the Dog",points:1000,x:275,y:134,ink:"#d3a477",
   pixels:["0001010","0001111","1111121","0111100","0100100"]};
 const bonusRooms = {
   lead: [{id:"mic",name:"Microphone",points:200,x:119,y:156,ink:"#b2adbb",pixels:["00010","00121","00110","01000","10000"]}],
   rhythm: [{id:"bobby",name:"Bag of Comfy Bobby",points:500,x:130,y:142,
     colors:["#9baec0","#e4eff2","#6c9b49","#a5c865"],
     pixels:["0022200","0001000","0010100","0100010","1200001","1003001","1034331","1344431","0111110"]}],
-  bass: [{id:"cable",name:"Guitar cable",points:200,x:175,y:147,ink:"#9690aa",pixels:["01110","10001","10101","10011","01101"]}],
-  drums: [{id:"sticks",name:"Nate’s drumsticks",points:200,x:282,y:127,ink:"#daa56e",pixels:["01001","01010","10100","10200","21000"]}],
+  bass: [{id:"cable",name:"Guitar Cable",points:200,x:175,y:147,ink:"#9690aa",pixels:["01110","10001","10101","10011","01101"]}],
+  drums: [{id:"sticks",name:"Nate’s Drumsticks",points:200,x:282,y:127,ink:"#daa56e",pixels:["01001","01010","10100","10200","21000"]}],
   hall: [
-    {id:"tequila",name:"Bottle of tequila",points:300,x:116,y:139,ink:"#ba8243",pixels:["00100","00100","01110","01210","01110"]},
-    {id:"tuner",name:"Ryan’s guitar tuner",points:200,x:288,y:169,ink:"#9dc5aa",pixels:["11111","12221","12021","11111","10101"]}
+    {id:"tequila",name:"Bottle of Tequila",points:300,x:116,y:139,ink:"#ba8243",pixels:["00100","00100","01110","01210","01110"]},
+    {id:"tuner",name:"Ryan’s Guitar Tuner",points:200,x:288,y:169,ink:"#9dc5aa",pixels:["11111","12221","12021","11111","10101"]}
   ],
   cottage: [
     luaBonus,
-    {id:"delay",name:"Andras’s delay pedal",points:200,x:132,y:171,ink:"#8ebacf",pixels:["11111","12121","11111","12221","11111"]}
+    {id:"delay",name:"Andras’s Delay Pedal",points:200,x:132,y:171,ink:"#8ebacf",pixels:["11111","12121","11111","12221","11111"]}
   ],
   storehouse: [
     {id:"bong",name:"Bong",points:500,x:291,y:124,ink:"#7ebd93",pixels:["01100","00100","00101","01110","01210","01110"]},
-    {id:"fuzz",name:"Todd’s fuzz pedal",points:200,x:129,y:162,ink:"#be8bb5",pixels:["10101","11111","12221","11011","11111"]}
+    {id:"fuzz",name:"Todd’s Fuzz Pedal",points:200,x:129,y:162,ink:"#be8bb5",pixels:["10101","11111","12221","11011","11111"]}
   ]
 };
 const band = [];
@@ -1993,6 +2006,28 @@ function render() {
   }
 }
 
+function presentWorld() {
+  if(!landscapeCamera?.matches) {
+    display.drawImage(world,0,0);
+    return;
+  }
+  const scaleX=canvas.width/world.width, scaleY=canvas.height/world.height;
+  if(state==="takeoff" || state==="won") {
+    const scale=Math.min(scaleX,scaleY);
+    const width=world.width*scale, height=world.height*scale;
+    display.fillStyle=palette.black;
+    display.fillRect(0,0,canvas.width,canvas.height);
+    display.drawImage(world,(canvas.width-width)/2,(canvas.height-height)/2,width,height);
+    return;
+  }
+  const scale=Math.max(scaleX,scaleY);
+  const width=canvas.width/scale, height=canvas.height/scale;
+  const target=interior?.cube || player;
+  const x=Math.max(0,Math.min(world.width-width,target.x/PIXEL-width/2));
+  const y=Math.max(0,Math.min(world.height-height,target.y/PIXEL-height/2));
+  display.drawImage(world,x,y,width,height,0,0,canvas.width,canvas.height);
+}
+
 function tick(now) {
   const elapsed=last?(now-last)/1000:0;
   last=now;
@@ -2000,10 +2035,12 @@ function tick(now) {
   updateMusic();
   updateMeadowLook();
   render();
+  presentWorld();
   requestAnimationFrame(tick);
 }
 
 function fitPlayfield() {
+  const screen=$("screen");
   const chrome=document.querySelectorAll("main > header, main > .hud, main > footer, main > .touch");
   const verticalMargin=style=>parseFloat(style.marginTop)+parseFloat(style.marginBottom);
   const resize=()=>{
@@ -2015,13 +2052,19 @@ function fitPlayfield() {
         height+=element.getBoundingClientRect().height+verticalMargin(style);
       }
     }
-    $("screen").style.setProperty("--game-chrome",`${Math.ceil(height)}px`);
+    screen.style.setProperty("--game-chrome",`${Math.ceil(height)}px`);
+    const width=landscapeCamera?.matches && screen.clientWidth ? screen.clientWidth : world.width;
+    const fieldHeight=landscapeCamera?.matches && screen.clientHeight ? screen.clientHeight : world.height;
+    if(canvas.width!==width) canvas.width=width;
+    if(canvas.height!==fieldHeight) canvas.height=fieldHeight;
+    display.imageSmoothingEnabled=false;
   };
   if(typeof ResizeObserver==="function") {
     const observer=new ResizeObserver(resize);
     for(const element of chrome) observer.observe(element);
   }
   window.addEventListener("resize",resize);
+  landscapeCamera?.addEventListener?.("change",resize);
   resize();
 }
 
