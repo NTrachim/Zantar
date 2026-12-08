@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Zantar</title>
+  <title>Zantar | Cosmic Tour Bus</title>
   <script defer src="https://w.soundcloud.com/player/api.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -186,6 +186,91 @@
       background: currentColor;
     }
 
+    .play-link {
+      position: fixed;
+      left: calc(12px + env(safe-area-inset-left, 0px));
+      bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      min-height: 48px;
+      padding: 6px 10px;
+      border: 1px solid #316043;
+      box-shadow: inset 0 0 0 2px #091b11, 3px 3px #000;
+      color: #b6e5ae;
+      background: #0b1810;
+      font-weight: bold;
+      line-height: 1.18;
+      text-decoration: none;
+    }
+
+    .play-link small {
+      display: block;
+      margin-top: 3px;
+      color: #dbba78;
+      font: inherit;
+    }
+
+    .play-link:hover {
+      border-color: #a2d18c;
+      background: #14291a;
+    }
+
+    .play-link:focus-visible {
+      outline: 2px solid #f2d07d;
+      outline-offset: 3px;
+    }
+
+    .joystick {
+      position: relative;
+      flex: none;
+      width: 30px;
+      height: 28px;
+      color: #f9ce76;
+    }
+
+    .joystick::before {
+      content: "";
+      position: absolute;
+      inset: 16px 1px 2px 1px;
+      border: 2px solid #699878;
+      background: #274c35;
+      box-shadow: 0 2px #030805;
+    }
+
+    .joystick::after {
+      content: "";
+      position: absolute;
+      left: 20px;
+      top: 17px;
+      width: 5px;
+      height: 4px;
+      background: #d3815a;
+      box-shadow: 0 2px #7a4635;
+    }
+
+    .joystick-stick {
+      position: absolute;
+      left: 11px;
+      top: 8px;
+      width: 4px;
+      height: 13px;
+      background: #ade2ab;
+      box-shadow: 2px 0 #326d43;
+    }
+
+    .joystick-stick::before {
+      content: "";
+      position: absolute;
+      left: -4px;
+      top: -7px;
+      width: 12px;
+      height: 10px;
+      background: currentColor;
+      clip-path: polygon(2px 0, 10px 0, 10px 2px, 12px 2px, 12px 8px, 10px 8px, 10px 10px, 2px 10px, 2px 8px, 0 8px, 0 2px, 2px 2px);
+    }
+
     .music-panel {
       position: fixed;
       right: 12px;
@@ -216,6 +301,12 @@
     .music-content a { color: inherit; }
     #radio-status:empty { display: none; }
 
+    @media (max-width: 540px) {
+      .music-panel[open] {
+        bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+      }
+    }
+
     /* Give the dial more room on phones held upright. */
     @media (max-width: 600px) and (orientation: portrait) {
       .stage {
@@ -233,15 +324,15 @@
   <main>
     <div class="stage">
       <img id="bus-gif" src="assets/zantar.gif"
-           alt="A gelatinous cube drives a pixel-art bus through space.">
+           alt="A gelatinous cube drives the Cosmic Tour Bus through space.">
       <canvas id="bus-canvas" width="480" height="270" hidden
               role="img"
-              aria-label="A gelatinous cube drives a pixel-art bus through space.">
+              aria-label="A gelatinous cube drives the Cosmic Tour Bus through space.">
       </canvas>
 
       <div class="dashboard" id="dashboard">
         <div class="radio" id="radio" role="group"
-             aria-label="Space bus radio" data-playing="false">
+             aria-label="Cosmic Tour Bus radio" data-playing="false">
           <button id="radio-power" type="button" aria-label="Radio playback"
                   aria-pressed="false" title="Play or pause">
             <span class="knob" aria-hidden="true"></span>
@@ -255,6 +346,11 @@
       </div>
     </div>
   </main>
+
+  <a class="play-link" href="./zantar-level-one.html">
+    <span class="joystick" aria-hidden="true"><span class="joystick-stick"></span></span>
+    <span>Play Zantar <small>- The Game</small></span>
+  </a>
 
   <details class="music-panel" id="music-panel">
     <summary>Now playing</summary>
