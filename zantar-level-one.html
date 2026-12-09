@@ -2,12 +2,12 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zantar · The Video Game</title>
+<title>Zantar the Arcade Game</title>
 <style>
   :root { color-scheme: dark; --ink:#050405; --panel:#0f150e; --line:#40512b; --green:#b8dd63; --gold:#f5bd72; --muted:#bbc491; }
   * { box-sizing:border-box; }
-  body { margin:0; min-height:100svh; display:grid; place-items:center; padding:20px 12px; color:#e7e5b2; background:#000; font:15px/1.4 "Courier New",monospace; }
-  main { width:min(100%,900px); }
+  body { margin:0; min-height:100svh; min-height:100dvh; display:grid; place-items:center; padding:20px 12px; color:#e7e5b2; background:#000; font:15px/1.4 "Courier New",monospace; }
+  main { width:min(100%,1080px); }
   header, .hud, footer { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
   header { padding:0 0 13px; }
   h1 { margin:0; display:flex; flex-wrap:wrap; align-items:baseline; column-gap:12px; line-height:1; }
@@ -22,8 +22,45 @@
   .meadow-effects { display:flex; flex-wrap:wrap; gap:10px; color:#e0b9dc; }
   .meadow-effects[hidden] { display:none; }
   #health { color:#e38b66; letter-spacing:.15em; }
-  .screen { position:relative; overflow:hidden; background:var(--ink); border:1px solid var(--line); border-top:0; }
-  canvas { display:block; width:100%; height:auto; image-rendering:pixelated; touch-action:none; }
+  .play-area { display:flex; justify-content:center; gap:10px; }
+  .inventory { position:relative; flex:0 0 170px; min-width:0; }
+  .inventory-content {
+    position:absolute; inset:0; display:flex; flex-direction:column; min-height:0;
+    border:1px solid var(--line); background:var(--panel); padding:9px;
+  }
+  .inventory h2 { margin:0 0 6px; color:var(--green); font-size:14px; }
+  #inventory-count { color:var(--muted); }
+  .inventory-items {
+    flex:1 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto;
+    touch-action:pan-y; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch;
+  }
+  .inventory-items p { margin:4px 0; color:var(--muted); font-size:12px; }
+  .inventory-list { list-style:none; margin:0; padding:0; }
+  .inventory-list li {
+    display:grid; grid-template-columns:24px minmax(0,1fr); align-items:center; gap:7px;
+    padding:4px 0; color:#e7e5b2; font-size:12px; line-height:1.25;
+  }
+  .inventory-list li + li { border-top:1px solid #263622; }
+  .inventory-list .item-sprite { width:24px; height:24px; pointer-events:none; touch-action:auto; }
+  .screen {
+    position:relative; flex:0 1 100%; min-width:0; overflow:hidden;
+    background:var(--ink); border:1px solid var(--line); border-top:0;
+    max-width:min(900px,max(min(100%,224px),calc((100svh - var(--game-chrome,0px)) * 26 / 17)));
+    max-width:min(900px,max(min(100%,224px),calc((100dvh - var(--game-chrome,0px)) * 26 / 17)));
+  }
+  @media (max-width:680px) {
+    .play-area { gap:6px; }
+    .inventory { flex-basis:clamp(67px,20vw,100px); }
+    .screen { flex-basis:calc(100% - clamp(67px,20vw,100px) - 6px); }
+  }
+  @media (max-width:680px), (orientation:landscape) and (max-height:540px) {
+    .inventory-content { padding:5px 3px; text-align:center; }
+    .inventory h2 { font-size:10px; margin-bottom:3px; overflow-wrap:anywhere; }
+    .inventory-items p { font-size:10px; }
+    .inventory-list li { grid-template-columns:minmax(0,1fr); justify-items:center; gap:2px; font-size:10px; overflow-wrap:anywhere; }
+  }
+  canvas { display:block; width:100%; height:auto; image-rendering:pixelated; }
+  #field { touch-action:none; }
   .screen[data-meadow-look] #field {
     transform:translate(var(--sway-x,0),var(--sway-y,0)) rotate(var(--sway-angle,0deg)) scale(var(--sway-scale,1));
   }
@@ -69,29 +106,79 @@
   #score-list :is(th,td) { padding:3px 8px; }
   footer { margin-top:11px; color:var(--muted); font-size:13px; }
   #hint { color:#e7dcaa; min-height:1.4em; margin:0; }
-  .touch { display:none; }
+  .touch, .touch-help { display:none; }
   @media (pointer:coarse), (max-width:640px) {
-    .touch { display:grid; grid-template-columns:repeat(3,48px); gap:4px; margin:12px auto 0; width:max-content; touch-action:none; user-select:none; }
-    .touch button { min-height:44px; font-size:18px; padding:0; }
-    .touch button:first-child { grid-column:2; }
-    .touch button:nth-child(2) { grid-column:1; }
+    footer, .touch {
+      -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+    }
+    .touch {
+      display:block; margin:24px auto 0; padding:3px 8px; width:max-content; touch-action:none;
+    }
+    .touch-help { display:inline; }
+    .keyboard-help { display:none; }
+    .thumbstick {
+      position:relative; width:92px; height:92px; display:grid; place-items:center;
+      border:2px solid #506b3e; border-radius:50%; cursor:grab; touch-action:none;
+      background:linear-gradient(#344329,#344329) center / 1px 62% no-repeat,
+        linear-gradient(90deg,#344329,#344329) center / 62% 1px no-repeat,#131f13;
+    }
+    .thumbstick[data-engaged] { border-color:var(--green); cursor:grabbing; }
+    .thumbstick:focus-visible { outline:2px solid var(--gold); outline-offset:3px; }
+    .thumbstick-handle {
+      pointer-events:none; width:39%; aspect-ratio:1; border-radius:50%;
+      background:#7ba955; border:2px solid #b8dd63; box-shadow:0 3px #304522;
+      transform:translate(var(--stick-x,0px),var(--stick-y,0px));
+    }
   }
   @media (max-width:480px) {
     body { padding:12px 8px; }
-    header button { font-size:12px; }
+    header :is(button,.button-link) { font-size:12px; }
     .overlay { padding:7px; }
     .card { padding:9px; }
     .card p { margin:5px 0 7px; }
     .card-actions { font-size:12px; }
   }
+  @media (max-height:540px) {
+    body { padding-block:8px; }
+    header { padding-bottom:6px; }
+    .hud { padding-block:4px; }
+    footer { margin-top:6px; }
+    .touch { margin-top:14px; }
+    .thumbstick { width:64px; height:64px; }
+    .overlay { padding:7px; }
+    .card { padding:9px; }
+    .card h2 { font-size:clamp(18px,4vw,26px); }
+    .card p { margin:5px 0 7px; }
+  }
+  @media (orientation:landscape) and (max-height:540px) {
+    main { display:grid; grid-template-columns:clamp(68px,12vw,100px) minmax(0,1fr) clamp(96px,17vw,140px); column-gap:7px; }
+    main > header, main > .hud, main > footer { grid-column:1 / -1; }
+    main > header { grid-row:1; }
+    main > .hud { grid-row:2; }
+    header { padding-bottom:4px; gap:6px; }
+    header :is(button,.button-link) { font-size:11px; padding:4px 7px; }
+    .logo { width:clamp(115px,21vw,165px); }
+    .play-area { display:contents; }
+    .inventory { grid-area:3 / 1; }
+    .screen {
+      grid-area:3 / 2; width:100%; max-width:none;
+      height:max(120px,calc(100dvh - var(--game-chrome,0px)));
+    }
+    #field { position:absolute; inset:0; width:100%; height:100%; }
+    .touch { grid-area:3 / 3; align-self:center; justify-self:start; margin:0 0 0 5px; padding:0; }
+    .thumbstick { width:clamp(62px,21dvh,85px); height:auto; aspect-ratio:1; }
+    footer { grid-row:4; font-size:12px; }
+    .touch-help { display:none; }
+  }
 </style>
 <main>
   <header>
-    <h1><canvas class="logo" id="logo" width="78" height="15" role="img" aria-label="Zantar">Zantar</canvas><small>THE VIDEO GAME</small></h1>
+    <h1><canvas class="logo" id="logo" width="78" height="15" role="img" aria-label="Zantar">Zantar</canvas><small>THE ARCADE GAME</small></h1>
     <div class="tools">
       <button id="sound" type="button" aria-pressed="true">Sound on</button>
       <button id="pause" type="button">Pause</button>
       <button id="scores" type="button">Scores</button>
+      <a id="exit-game" class="button-link" href="https://zantar.org/">Exit to bus</a>
     </div>
   </header>
   <div class="hud" aria-label="Game status">
@@ -103,30 +190,41 @@
     <span>BAND <b id="band-count">0/4</b></span>
     <span class="meadow-effects" id="meadow-effects" hidden></span>
   </div>
-  <div class="screen" id="screen">
-    <canvas id="field" width="208" height="136" aria-label="Top-down medieval village with Zantar and the warriors"></canvas>
-    <div class="overlay" id="overlay">
-      <section class="card" aria-labelledby="card-title">
-        <h2 id="card-title">THE VILLAGE</h2>
-        <p id="card-copy">Find the four stranded musicians, look for bonus items, and get the band back to the Cosmic Bus.</p>
-        <div class="card-actions">
-          <button id="action" type="button">Enter village</button>
-          <button id="end-scores" type="button" hidden>Save score</button>
-          <a id="back-to-bus" class="button-link" href="https://zantar.org/" hidden>Back to the Cosmic Bus</a>
+  <div class="play-area">
+    <aside class="inventory" id="inventory" aria-label="Inventory">
+      <div class="inventory-content" id="inventory-content">
+        <h2>Inventory <span id="inventory-count">0</span></h2>
+        <div class="inventory-items" id="inventory-items" role="region" aria-label="Collected items" tabindex="0">
+          <p id="inventory-empty">No items collected.</p>
+          <ul class="inventory-list" id="inventory-list" aria-label="Collected items"></ul>
         </div>
-      </section>
+      </div>
+    </aside>
+    <div class="screen" id="screen">
+      <canvas id="field" width="208" height="136" aria-label="Top-down medieval village with Zantar and the warriors"></canvas>
+      <div class="overlay" id="overlay">
+        <section class="card" aria-labelledby="card-title">
+          <h2 id="card-title">THE VILLAGE</h2>
+          <p id="card-copy">Find the four stranded musicians, look for bonus items, and get the band back to the Cosmic Tour Bus.</p>
+          <div class="card-actions">
+            <button id="action" type="button">Enter village</button>
+            <button id="end-scores" type="button" hidden>Save score</button>
+            <a id="back-to-bus" class="button-link" href="https://zantar.org/" hidden>Back to the Cosmic Tour Bus</a>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
   <footer>
     <p id="hint" role="status">The longhouse is quiet. For now.</p>
-    <span>WASD / arrows · Swipe or hold a direction</span>
+    <span class="keyboard-help">WASD / arrows</span>
+    <span class="touch-help">Drag the joystick or swipe the playfield</span>
   </footer>
-  <nav class="touch" aria-label="Touch controls">
-    <button type="button" data-key="arrowup" aria-label="Up">▲</button>
-    <button type="button" data-key="arrowleft" aria-label="Left">◀</button>
-    <button type="button" data-key="arrowdown" aria-label="Down">▼</button>
-    <button type="button" data-key="arrowright" aria-label="Right">▶</button>
-  </nav>
+  <div class="touch">
+    <div class="thumbstick" id="thumbstick" role="group" tabindex="0" aria-label="Movement joystick. Drag to move or use the arrow keys.">
+      <span class="thumbstick-handle" aria-hidden="true"></span>
+    </div>
+  </div>
   <dialog id="scoreboard" aria-labelledby="score-title">
     <h2 id="score-title">Hiiiigh Scores</h2>
     <div id="score-form" class="score-form" hidden>
@@ -146,9 +244,14 @@
 <script>
 "use strict";
 const canvas = document.getElementById("field");
-const ctx = canvas.getContext("2d");
+const display = canvas.getContext("2d");
+const world = document.createElement("canvas");
+const landscapeCamera=window.matchMedia?.("(orientation:landscape) and (max-height:540px)");
+world.width=canvas.width;
+world.height=canvas.height;
+const ctx = world.getContext("2d");
 const $ = id => document.getElementById(id);
-const PIXEL = 2, W = canvas.width * PIXEL, H = canvas.height * PIXEL, TILE = 16;
+const PIXEL = 2, W = world.width * PIXEL, H = world.height * PIXEL, TILE = 16;
 const COLS = W / TILE, ROWS = H / TILE, MEALS = 4;
 const buildings = [
   {x:2,y:2,w:5,h:3,room:"lead",skull:true}, {x:2,y:7,w:4,h:3,room:"rhythm",skull:true},
@@ -162,29 +265,31 @@ const rooms = {
   bass: {name:"Todd", role:"bass", color:"#ab9adc", line:"Im all like whatever"},
   drums: {name:"Nate", role:"drums", hair:true, beard:true, color:"#a3c875", line:"Far out!"}
 };
-const luaBonus = {id:"lua",name:"Lua the dog",points:1000,x:275,y:134,ink:"#d3a477",
+const luaBonus = {id:"lua",name:"Lua the Dog",points:1000,x:275,y:134,ink:"#d3a477",
   pixels:["0001010","0001111","1111121","0111100","0100100"]};
 const bonusRooms = {
   lead: [{id:"mic",name:"Microphone",points:200,x:119,y:156,ink:"#b2adbb",pixels:["00010","00121","00110","01000","10000"]}],
   rhythm: [{id:"bobby",name:"Bag of Comfy Bobby",points:500,x:130,y:142,
     colors:["#9baec0","#e4eff2","#6c9b49","#a5c865"],
     pixels:["0022200","0001000","0010100","0100010","1200001","1003001","1034331","1344431","0111110"]}],
-  bass: [{id:"cable",name:"Guitar cable",points:200,x:175,y:147,ink:"#9690aa",pixels:["01110","10001","10101","10011","01101"]}],
-  drums: [{id:"sticks",name:"Nate’s drumsticks",points:200,x:282,y:127,ink:"#daa56e",pixels:["01001","01010","10100","10200","21000"]}],
+  bass: [{id:"cable",name:"Guitar Cable",points:200,x:175,y:147,ink:"#9690aa",pixels:["01110","10001","10101","10011","01101"]}],
+  drums: [{id:"sticks",name:"Nate’s Drumsticks",points:200,x:282,y:127,ink:"#daa56e",pixels:["01001","01010","10100","10200","21000"]}],
   hall: [
-    {id:"tequila",name:"Bottle of tequila",points:300,x:116,y:139,ink:"#ba8243",pixels:["00100","00100","01110","01210","01110"]},
-    {id:"tuner",name:"Ryan’s guitar tuner",points:200,x:288,y:169,ink:"#9dc5aa",pixels:["11111","12221","12021","11111","10101"]}
+    {id:"tequila",name:"Bottle of Tequila",points:300,x:116,y:139,ink:"#ba8243",pixels:["00100","00100","01110","01210","01110"]},
+    {id:"tuner",name:"Ryan’s Guitar Tuner",points:200,x:288,y:169,ink:"#9dc5aa",pixels:["11111","12221","12021","11111","10101"]}
   ],
   cottage: [
     luaBonus,
-    {id:"delay",name:"Andras’s delay pedal",points:200,x:132,y:171,ink:"#8ebacf",pixels:["11111","12121","11111","12221","11111"]}
+    {id:"delay",name:"Andras’s Delay Pedal",points:200,x:132,y:171,ink:"#8ebacf",pixels:["11111","12121","11111","12221","11111"]}
   ],
   storehouse: [
     {id:"bong",name:"Bong",points:500,x:291,y:124,ink:"#7ebd93",pixels:["01100","00100","00101","01110","01210","01110"]},
-    {id:"fuzz",name:"Todd’s fuzz pedal",points:200,x:129,y:162,ink:"#be8bb5",pixels:["10101","11111","12221","11011","11111"]}
+    {id:"fuzz",name:"Todd’s Fuzz Pedal",points:200,x:129,y:162,ink:"#be8bb5",pixels:["10101","11111","12221","11011","11111"]}
   ]
 };
 const band = [];
+const houseBandmates = new Map(), houseWarriors = new Map();
+const personalLoot = {lead:"tuner",rhythm:"delay",bass:"fuzz",drums:"sticks"};
 const collected = new Set();
 const trail = [];
 const bus = {x:221,y:221,w:50,h:25,doorX:246};
@@ -212,7 +317,7 @@ const rainbowTrail = [];
 const posts = [[8,6],[8,8],[17,7],[17,9],[11,12],[13,12]];
 const gates = [[7,7],[9,9],[17,8],[12,12],[16,11],[10,6]];
 const spawns = [[8,5],[18,6],[6,10],[18,11],[12,7],[23,11]];
-const held = new Set(), touchDirections = new Map();
+const held = new Set();
 const directionKeys = new Map([
   ["arrowleft",[-1,0]],["a",[-1,0]],["arrowright",[1,0]],["d",[1,0]],
   ["arrowup",[0,-1]],["w",[0,-1]],["arrowdown",[0,1]],["s",[0,1]]
@@ -221,13 +326,16 @@ let player, enemies, particles, walls, occupied, distance, targetCell;
 let state = "title", score = 0, chieftains = 0, eaten = 0, health = 3, fence = null;
 let bossSpawned = false, time = 0, ascend = 0, last = 0, audio = null, sound = true;
 let swipe = null, overlayAction;
+let stickPointer=null, stickDirection=null;
 let interior = null, busExitLatch = false;
 let lua = null;
-let mushroomsEaten=false, circleUsed=false, rainbowTime=0, slowTime=0, rainbowIndex=0;
+let mushroomsArmed=true, circleUsed=false, rainbowTime=0, slowTime=0, rainbowIndex=0;
 let meadowPhase=0;
-let audioOutput, musicOutput, audioRequest = 0;
+let audioOutput, musicOutput, barkNoise, audioRequest = 0;
 const musicParts = new Map();
-let loopData, loopBuffers, playingLoop = null, loopOffset = 0;
+let loopData, loopBuffers, playingLoop = null, musicElapsed = 0;
+const fuzzMix = {dry:.1,wet:1};
+const roomFloor = {left:68,top:58,right:348,bottom:230};
 const scoreboardKey = "zantar-high-scores-v1";
 const initialsPattern = /^[A-Z0-9]{1,3}$/;
 const points = new Intl.NumberFormat("en-US");
@@ -312,6 +420,49 @@ function tone(notes, wave = "square") {
   }
 }
 
+function updateLuaBarks(elapsed) {
+  if(!lua || state!=="play" || !sound || !audio || audio.state!=="running") return;
+  lua.barkIn-=elapsed;
+  if(lua.barkIn>0) return;
+  lua.barkIn=22+Math.random()*18;
+  if(!barkNoise) {
+    barkNoise=audio.createBuffer(1,Math.ceil(audio.sampleRate*.23),audio.sampleRate);
+    const samples=barkNoise.getChannelData(0);
+    for(let i=0;i<samples.length;i++) samples[i]=2*Math.random()-1;
+  }
+  const now=audio.currentTime;
+  for(const [offset,pitch,volume] of [[0,305,.09],[.29,275,.078]]) {
+    const start=now+offset;
+    const voice=audio.createOscillator(), throat=audio.createBiquadFilter(), envelope=audio.createGain();
+    voice.type="sawtooth";
+    voice.frequency.setValueAtTime(pitch,start);
+    voice.frequency.exponentialRampToValueAtTime(pitch*.76,start+.065);
+    voice.frequency.exponentialRampToValueAtTime(105,start+.205);
+    throat.type="bandpass";
+    throat.frequency.setValueAtTime(850,start);
+    throat.frequency.exponentialRampToValueAtTime(530,start+.19);
+    throat.Q.value=1.05;
+    envelope.gain.setValueAtTime(.001,start);
+    envelope.gain.exponentialRampToValueAtTime(volume,start+.017);
+    envelope.gain.exponentialRampToValueAtTime(volume*.5,start+.10);
+    envelope.gain.exponentialRampToValueAtTime(.001,start+.206);
+    voice.connect(throat).connect(envelope).connect(audioOutput);
+    voice.start(start);
+    voice.stop(start+.22);
+
+    const rasp=audio.createBufferSource(), air=audio.createBiquadFilter(), tail=audio.createGain();
+    rasp.buffer=barkNoise;
+    air.type="highpass";
+    air.frequency.value=1150;
+    tail.gain.setValueAtTime(.001,start);
+    tail.gain.exponentialRampToValueAtTime(.008,start+.08);
+    tail.gain.exponentialRampToValueAtTime(.033,start+.155);
+    tail.gain.exponentialRampToValueAtTime(.001,start+.222);
+    rasp.connect(air).connect(tail).connect(audioOutput);
+    rasp.start(start);
+  }
+}
+
 function loadOpeningLoop() {
   if(loopBuffers) return;
   loopData=JSON.parse($("opening-audio").textContent);
@@ -330,8 +481,30 @@ function loadOpeningLoop() {
 
 function loopDuration() { return loopData.samples/loopData.rate; }
 
-function loopPosition(now) {
-  return (playingLoop.position+Math.max(0,now-playingLoop.start)*playingLoop.rate)%loopDuration();
+function musicPosition(now) {
+  return playingLoop.position+Math.max(0,now-playingLoop.start)*playingLoop.rate;
+}
+
+function loopPosition(now) { return musicPosition(now)%loopDuration(); }
+
+function sweepCutoff(position) {
+  const duration=loopDuration();
+  const open=Math.min(18000,audio.sampleRate*.45);
+  const closingBars=loopData.bars.at(-2);
+  if(position<closingBars) return open;
+  const sweepLength=duration-closingBars+loopData.bars[2];
+  const elapsed=(position-closingBars)%duration;
+  if(elapsed>=sweepLength) return open;
+  const phase=elapsed/sweepLength;
+  const depth=Math.sin(Math.PI*phase)**2;
+  return open*(520/open)**depth;
+}
+
+function updateMusicSweep(now) {
+  const cutoff=sweepCutoff(musicPosition(now));
+  if(Math.abs(cutoff-playingLoop.cutoff)<1) return;
+  playingLoop.cutoff=cutoff;
+  playingLoop.sweep.frequency.setTargetAtTime(cutoff,now,.018);
 }
 
 function cueMusicPart(key,now) {
@@ -341,9 +514,9 @@ function cueMusicPart(key,now) {
     channel.gain.setTargetAtTime(1,Math.max(now,playingLoop.start),.007);
     return;
   }
-  const base=Math.max(now,playingLoop.start);
+  const base=Math.max(now+.018,playingLoop.start);
   const position=loopPosition(base);
-  const nextBar=loopData.bars.find(mark=>mark>=position+.018)??loopDuration();
+  const nextBar=loopData.bars.find(mark=>mark>=position)??loopDuration();
   part.at=base+(nextBar-position)/playingLoop.rate;
   channel.gain.setTargetAtTime(1,part.at,.007);
 }
@@ -358,7 +531,7 @@ function stopMusic() {
   if(!playingLoop) return;
   const loop=playingLoop;
   const now=audio.currentTime;
-  loopOffset=loopPosition(now);
+  musicElapsed=musicPosition(now);
   for(const part of musicParts.values()) {
     part.active=part.active||part.at<=now;
     part.at=Infinity;
@@ -367,6 +540,7 @@ function stopMusic() {
   firstSource.onended=()=>{
     for(const node of loop.pedalNodes) node.disconnect();
     loop.output.disconnect();
+    loop.sweep.disconnect();
   };
   loop.output.gain.setTargetAtTime(0,now,.007);
   for(const [key,source] of Object.entries(loop.sources)) {
@@ -381,9 +555,9 @@ function stopMusic() {
 function connectBassPedal(channel,loop) {
   const dry=audio.createGain(), fuzz=audio.createWaveShaper(), wet=audio.createGain();
   const enabled=collected.has("fuzz");
-  dry.gain.value=enabled?.18:1;
-  wet.gain.value=enabled?.92:0;
-  fuzz.curve=Float32Array.from({length:1025},(_,i)=>.22*Math.tanh(9*(i/512-1)));
+  dry.gain.value=enabled?fuzzMix.dry:1;
+  wet.gain.value=enabled?fuzzMix.wet:0;
+  fuzz.curve=Float32Array.from({length:1025},(_,i)=>.24*Math.tanh(15*(i/512-1)));
   fuzz.oversample="2x";
   channel.connect(dry).connect(loop.output);
   channel.connect(fuzz).connect(wet).connect(loop.output);
@@ -393,19 +567,21 @@ function connectBassPedal(channel,loop) {
 
 function connectRhythmPedal(channel,loop) {
   const wet=audio.createGain(), delay=audio.createDelay(1), feedback=audio.createGain();
-  const tone=audio.createBiquadFilter(), input=audio.createGain();
+  const tone=audio.createBiquadFilter(), lowCut=audio.createBiquadFilter(), input=audio.createGain();
   input.gain.value=collected.has("delay")?1:0;
   delay.delayTime.value=loopData.bars[1]/(8*loop.rate);
-  wet.gain.value=.36;
-  feedback.gain.value=.46;
+  wet.gain.value=.56;
+  feedback.gain.value=.60;
   tone.type="lowpass";
   tone.frequency.value=2700;
+  lowCut.type="highpass";
+  lowCut.frequency.value=220;
   channel.connect(loop.output);
-  channel.connect(input).connect(delay).connect(tone);
+  channel.connect(input).connect(delay).connect(lowCut).connect(tone);
   tone.connect(feedback).connect(delay);
   tone.connect(wet).connect(loop.output);
   loop.rhythmPedal={input,delay};
-  loop.pedalNodes.push(channel,input,delay,tone,wet,feedback);
+  loop.pedalNodes.push(channel,input,delay,lowCut,tone,wet,feedback);
 }
 
 function activatePedal(id) {
@@ -413,8 +589,8 @@ function activatePedal(id) {
   const now=audio.currentTime;
   if(id==="fuzz") {
     const {dry,wet}=playingLoop.bassPedal;
-    dry.gain.setTargetAtTime(.18,now,.025);
-    wet.gain.setTargetAtTime(.92,now,.025);
+    dry.gain.setTargetAtTime(fuzzMix.dry,now,.025);
+    wet.gain.setTargetAtTime(fuzzMix.wet,now,.025);
   } else if(id==="delay") {
     playingLoop.rhythmPedal.input.gain.setTargetAtTime(1,now,.025);
   }
@@ -428,14 +604,18 @@ function updateMusic() {
   }
   const rate=slowTime>0?slowRate:1;
   if(playingLoop) {
-    if(playingLoop.rate===rate) return;
     const now=audio.currentTime;
-    playingLoop.position=loopPosition(now);
+    updateMusicSweep(now);
+    if(playingLoop.rate===rate) return;
+    playingLoop.position=musicPosition(now);
     playingLoop.start=Math.max(now,playingLoop.start);
     playingLoop.rate=rate;
+    // Unrescued stems are already running silently on the same transport.
+    for(const source of Object.values(playingLoop.sources)) {
+      source.playbackRate.setValueAtTime(rate,now);
+    }
     playingLoop.rhythmPedal.delay.delayTime.setTargetAtTime(loopData.bars[1]/(8*rate),now,.045);
     for(const [key,part] of musicParts) {
-      playingLoop.sources[key].playbackRate.setValueAtTime(rate,now);
       if(part.active || part.at<=now) {
         part.active=true;
         continue;
@@ -447,9 +627,13 @@ function updateMusic() {
   }
   loadOpeningLoop();
   const start=audio.currentTime+.028;
-  const output=audio.createGain();
-  output.connect(musicOutput);
-  playingLoop={start,position:loopOffset,rate,channels:{},sources:{},output,pedalNodes:[]};
+  const output=audio.createGain(), sweep=audio.createBiquadFilter();
+  const cutoff=sweepCutoff(musicElapsed);
+  sweep.type="lowpass";
+  sweep.Q.value=0;
+  sweep.frequency.value=cutoff;
+  output.connect(sweep).connect(musicOutput);
+  playingLoop={start,position:musicElapsed,rate,channels:{},sources:{},output,sweep,cutoff,pedalNodes:[]};
   for(const [key,buffer] of Object.entries(loopBuffers)) {
     const source=audio.createBufferSource(), channel=audio.createGain();
     source.buffer=buffer;
@@ -460,7 +644,7 @@ function updateMusic() {
     else if(key==="rhythm") connectRhythmPedal(channel,playingLoop);
     else channel.connect(output);
     channel.gain.value=0;
-    source.start(start,loopOffset);
+    source.start(start,musicElapsed%loopDuration());
     playingLoop.channels[key]=channel;
     playingLoop.sources[key]=source;
   }
@@ -491,6 +675,7 @@ async function setSound(enabled) {
 }
 
 function show(title, copy, label, action) {
+  releaseStick();
   $("card-title").textContent = title;
   $("card-copy").textContent = copy;
   $("action").hidden = !action;
@@ -543,11 +728,34 @@ function round() {
   hud();
 }
 
+function randomizeHouses() {
+  const houses=buildings.map(b=>b.room);
+  houseBandmates.clear();
+  houseWarriors.clear();
+  for(const key of Object.keys(rooms)) {
+    const available=houses.filter(house=>!houseBandmates.has(house) &&
+      !bonusRooms[house].some(item=>item.id===personalLoot[key]));
+    houseBandmates.set(available[Math.floor(Math.random()*available.length)],key);
+  }
+  const dangerCount=2+Math.floor(Math.random()*3);
+  for(let i=0;i<dangerCount;i++) {
+    const [house]=houses.splice(Math.floor(Math.random()*houses.length),1);
+    const side=Math.random()<.5?-1:1;
+    const positions=[[208+side*61,132]];
+    if(Math.random()<.35) positions.push([208-side*61,151]);
+    houseWarriors.set(house,positions.map(([x,y],index)=>
+      ({x,y,mode:"hunt",timer:0,dx:0,dy:1,offset:index*1.37})));
+  }
+}
+
 function start() {
   score=0; chieftains=0; health=3; fence=null; scoreSubmitted=false;
   collected.clear();
+  $("inventory-list").replaceChildren();
+  $("inventory-count").textContent="0";
+  $("inventory-empty").hidden=false;
   lua=null;
-  mushroomsEaten=false;
+  mushroomsArmed=true;
   circleUsed=false;
   rainbowTime=0;
   slowTime=0;
@@ -560,8 +768,9 @@ function start() {
   band.length=0;
   stopMusic();
   musicParts.clear();
-  loopOffset=0;
+  musicElapsed=0;
   boardingTime=0; liftTime=0;
+  randomizeHouses();
   round();
   resume();
   if(sound) setSound(true).then(()=>tone([[247,0,.07],[330,.08,.11]],"triangle"));
@@ -580,40 +789,50 @@ function enterRoom() {
     return Math.abs(player.x-door.x)<=10 && gap>=-.1 && gap<=3.5;
   });
   if(!building) return false;
-  interior={key:building.room,cube:{x:208,y:210,dx:0,dy:-1,safe:0}};
-  const room=rooms[building.room];
-  if(room && !band.some(member=>member.key===building.room)) {
-    $("hint").textContent="Walk up to "+room.name+" ("+room.role+") to recruit them.";
+  interior={key:building.room,door:doorFor(building),cube:{x:208,y:210,dx:0,dy:-1,safe:.5}};
+  particles.length=0;
+  stageParty(interior.cube,208,226);
+  const musician=houseBandmates.get(building.room), room=rooms[musician];
+  const guarded=houseWarriors.get(building.room)?.length>0;
+  const warning=guarded?" Watch out for warriors!":"";
+  if(room && !band.some(member=>member.key===musician)) {
+    $("hint").textContent="Walk up to "+room.name+" ("+room.role+") to recruit them."+warning;
+  } else if(bonusRooms[building.room].some(item=>!collected.has(item.id))) {
+    $("hint").textContent="Something in here might be worth a few points."+warning;
   } else {
-    $("hint").textContent=bonusRooms[building.room].some(item=>!collected.has(item.id))
-      ? "Something in here might be worth a few points." : "This house is all clear.";
+    $("hint").textContent=guarded?"Watch out for warriors!":"This house is all clear.";
   }
   tone([[260,0,.06],[350,.07,.09]],"triangle");
   return true;
 }
 
-function exploreRoom(dx,dy,dt) {
+function exploreRoom(dx,dy,dt,movementScale=1) {
   if(forestKeys.includes(interior.key)) {
-    exploreTrail(dx,dy,dt);
+    exploreTrail(dx,dy,dt,movementScale);
     return;
   }
-  const cube=interior.cube, key=interior.key, room=rooms[key];
-  const length=Math.hypot(dx,dy)||1, speed=88-eaten*2, r=radius();
+  const {cube,key,door}=interior;
+  const {left,top,right,bottom}=roomFloor;
+  const length=Math.hypot(dx,dy)||1, speed=(88-eaten*2)*movementScale, r=radius();
   if(dx||dy) {
     cube.dx=dx/length; cube.dy=dy/length;
-    cube.x=Math.max(68+r,Math.min(348-r,cube.x+cube.dx*speed*dt));
-    cube.y=Math.max(58+r,Math.min(230-r,cube.y+cube.dy*speed*dt));
+    cube.x=Math.max(left+r,Math.min(right-r,cube.x+cube.dx*speed*dt));
+    cube.y=Math.max(top+r,Math.min(bottom-r,cube.y+cube.dy*speed*dt));
   }
-  const atExit = key==="bus" ? dy<0 && cube.y<=58+r : dy>0 && cube.y>=230-r;
+  const atExit = key==="bus" ? dy<0 && cube.y<=top+r : dy>0 && cube.y>=bottom-r;
   if(atExit && Math.abs(cube.x-208)<25) {
     interior=null;
     if(key==="bus") {
       player.y=bus.y-r-9;
       busExitLatch=true;
+    } else {
+      player.y=Math.max(player.y,door.y+r+.5);
+      stageParty(player,player.x,Math.min(H-8,player.y+18));
+      particles.length=0;
     }
-    player.safe=Math.max(player.safe,0.8);
+    player.safe=Math.max(player.safe,cube.safe,.8);
     $("hint").textContent=band.length===4
-      ? "Full band! Enter the Cosmic Bus through its north door and head for the cockpit."
+      ? "Full band! Enter the Cosmic Tour Bus through its north door and head for the cockpit."
       : "Bandmates rescued: "+band.length+"/4. Keep searching the village houses.";
     return;
   }
@@ -624,22 +843,24 @@ function exploreRoom(dx,dy,dt) {
     }
     return;
   }
-  if(room && !band.some(member=>member.key===key) && Math.hypot(cube.x-208,cube.y-101)<r+17) {
-    band.push({key,x:player.x,y:player.y,cooldown:0});
-    addMusicPart(key);
+  const musician=houseBandmates.get(key), room=rooms[musician];
+  if(room && !band.some(member=>member.key===musician) && Math.hypot(cube.x-208,cube.y-101)<r+17) {
+    band.push({key:musician,x:208,y:101,cooldown:0});
+    addMusicPart(musician);
     tone([[330,0,.08],[495,.09,.17]],"triangle");
     hud();
     $("hint").textContent=room.name+" joined on "+room.role+". “"+room.line+"”"+
-      (key==="lead" && lua?" Lua sticks close to him.":"");
+      (musician==="lead" && lua?" Lua sticks close to him.":"");
   }
   for(const item of bonusRooms[key]) {
     if(collected.has(item.id) || Math.hypot(cube.x-item.x,cube.y-item.y)>r+9) continue;
     collected.add(item.id);
+    addInventoryItem(item);
     score+=item.points;
     hud();
     tone([[440,0,.07],[660,.065,.09],[880,.13,.12]],"triangle");
     if(item.id==="lua") {
-      lua={x:player.x,y:player.y,facing:1,side:1,walking:false,boarded:false};
+      lua={x:item.x,y:item.y,facing:1,side:1,walking:false,boarded:false,barkIn:5+Math.random()*3};
       $("hint").textContent="Lua joined the band!  +1,000";
     } else {
       $("hint").textContent="Picked up "+item.name+"  +"+points.format(item.points);
@@ -649,6 +870,16 @@ function exploreRoom(dx,dy,dt) {
       }
     }
   }
+  followParty(cube,dt);
+  const warriors=houseWarriors.get(key);
+  cube.safe=Math.max(0,cube.safe-dt);
+  if(warriors?.length) {
+    fightWithBand(warriors,dt,true);
+    for(let i=warriors.length-1;i>=0 && state==="play";i--) {
+      if(enemyStep(warriors[i],dt,cube)) warriors.splice(i,1);
+    }
+  }
+  updateParticles(dt);
 }
 
 function enterTrail() {
@@ -665,39 +896,47 @@ function enterTrail() {
   if(nearEdge<=trailGate.hedge+radius()+1 && Math.abs(player.y-trailGate.y)<=5 &&
      !blocked(player.x,trailGate.y,radius())) player.y=trailGate.y;
   if(Math.abs(player.y-trailGate.y)+radius()>trailGate.half || nearEdge>4+radius()+3.1) return false;
-  interior={key:west?"westTrail":"eastTrail",direction,edge,
+  interior={key:west?"westTrail":"eastTrail",direction,edge,luaLap:Math.PI,
     cube:{x:edge+direction*(radius()+12),y:trailGate.y,dx:direction,dy:0,safe:0}};
-  if(west) stageMeadowParty(interior.cube,edge-2);
+  if(west) {
+    mushroomsArmed=true;
+    stageParty(interior.cube,edge-2,trailGate.y);
+  }
   $("hint").textContent=west
-    ? "West meadow. Red-and-white mushrooms grow at the far end."
-    : "East meadow. Bring your bandmates to the circle in the grass.";
+    ? "West meadow. Strange and beautiful mushrooms appear to grow at the far end."
+    : "East meadow. Join the bandmates circled in the grass.";
   return true;
 }
 
-function exploreTrail(dx,dy,dt) {
+function exploreTrail(dx,dy,dt,movementScale=1) {
   const {cube,direction,edge}=interior, r=radius();
   const length=Math.hypot(dx,dy)||1;
   if(dx||dy) {
     cube.dx=dx/length; cube.dy=dy/length;
-    cube.x=Math.max(4+r,Math.min(W-4-r,cube.x+cube.dx*88*dt));
-    cube.y=Math.max(26+r,Math.min(H-26-r,cube.y+cube.dy*88*dt));
+    cube.x=Math.max(4+r,Math.min(W-4-r,cube.x+cube.dx*88*dt*movementScale));
+    cube.y=Math.max(26+r,Math.min(H-26-r,cube.y+cube.dy*88*dt*movementScale));
   }
   if(dx*direction<0 && Math.abs(cube.x-edge)<=r+.5 && Math.abs(cube.y-trailGate.y)<14) {
     player.x=direction<0 ? 22 : W-22;
     player.y=trailGate.y;
     player.safe=Math.max(player.safe,.8);
-    if(interior.key==="westTrail") stageMeadowParty(player,14);
+    if(interior.key==="westTrail") stageParty(player,14,trailGate.y);
     interior=null;
     $("hint").textContent="Back in the village.";
     return;
   }
-  if(interior.key==="westTrail") followParty(cube,dt);
-  if(interior.key==="westTrail" && !mushroomsEaten &&
-     mushrooms.some(([x,y])=>Math.hypot(cube.x-x,cube.y-y)<r+8)) {
-    mushroomsEaten=true;
-    rainbowTime=meadowDuration;
-    $("hint").textContent="Rainbow phase! Zantar and the band can pass through enemies.";
-    tone([[196,0,.15],[261,.1,.15],[329,.2,.2],[392,.3,.25]],"triangle");
+  if(interior.key==="westTrail") {
+    followParty(cube,dt);
+    const nearPatch=mushrooms.some(([x,y])=>Math.hypot(cube.x-x,cube.y-y)<r+8);
+    if(!nearPatch) mushroomsArmed=true;
+    if(nearPatch && mushroomsArmed && rainbowTime<=0) {
+      mushroomsArmed=false;
+      rainbowTime=meadowDuration;
+      $("hint").textContent="Rainbow phase! Zantar and the band can pass through enemies.";
+      tone([[196,0,.15],[261,.1,.15],[329,.2,.2],[392,.3,.25]],"triangle");
+    }
+  } else if(lua) {
+    interior.luaLap=(interior.luaLap+dt*1.65)%(2*Math.PI);
   }
   if(interior.key==="eastTrail" && !circleUsed && Math.hypot(cube.x-circle.x,cube.y-circle.y)<28) {
     if(!band.length) {
@@ -719,18 +958,28 @@ function followTrail(follower,target,dt) {
   return {dx,distance};
 }
 
-function stageMeadowParty(actor,edge) {
+function stageParty(actor,edgeX,edgeY) {
   trail.length=0;
+  const dx=edgeX-actor.x, dy=edgeY-actor.y;
   for(const [index,member] of band.entries()) {
-    member.x=actor.x+(edge-actor.x)*(index+1)/(band.length+1);
-    member.y=actor.y+(index%2?3:-3);
+    const spacing=(index+1)/(band.length+1);
+    const side=index%2?3:-3;
+    member.x=actor.x+dx*spacing+(dy?side:0);
+    member.y=actor.y+dy*spacing+(dx?side:0);
   }
   if(lua) {
     const leader=band.find(member=>member.key==="lead") || band.at(-1) || actor;
-    lua.x=leader.x;
-    lua.y=leader.y+9;
+    lua.x=leader.x+(dy?9:0);
+    lua.y=leader.y+(dx?9:0);
     lua.walking=false;
   }
+}
+
+function blockedPartyOffset(x,y) {
+  if(!interior) return blocked(x,y,6);
+  if(interior.key==="westTrail") return x<10 || x>W-10 || y<32 || y>H-32;
+  const {left,top,right,bottom}=roomFloor;
+  return x<left+6 || x>right-6 || y<top+6 || y>bottom-6;
 }
 
 function followParty(actor,dt) {
@@ -756,7 +1005,7 @@ function followParty(actor,dt) {
     let destination=target;
     for(const side of [lua.side,-lua.side]) {
       const x=target.x+offsetX*side, y=target.y+offsetY*side;
-      if(interior?.key==="westTrail" ? x<10 || x>W-10 || y<32 || y>H-32 : blocked(x,y,6)) continue;
+      if(blockedPartyOffset(x,y)) continue;
       destination={x,y};
       lua.side=side;
       break;
@@ -769,11 +1018,15 @@ function followParty(actor,dt) {
 
 function followAndFight(dt) {
   followParty(player,dt);
+  fightWithBand(enemies,dt);
+}
+
+function fightWithBand(opponents,dt,indoors=false) {
   for(const member of band) {
     member.cooldown=Math.max(0,member.cooldown-dt);
     if(rainbowTime>0 || member.cooldown>0) continue;
-    const enemy=enemies.find(e=>e.mode==="charge" &&
-      Math.hypot(e.x-member.x,e.y-member.y)<25 && clearLine(member,e,1));
+    const enemy=opponents.find(e=>e.mode==="charge" &&
+      Math.hypot(e.x-member.x,e.y-member.y)<25 && (indoors || clearLine(member,e,1)));
     if(enemy) {
       member.cooldown=2.2;
       enemy.mode="tired"; enemy.timer=1.15;
@@ -793,7 +1046,7 @@ function enterBus() {
   interior={key:"bus",cube:{x:208,y:58+radius()+7,dx:0,dy:1,safe:0}};
   $("hint").textContent=band.length===4
     ? "Full band aboard. Approach the amber controls from the left to launch, or exit up top."
-    : "Safe inside the Cosmic Bus. Head down into the lounge, or back up to the door to leave.";
+    : "Safe inside the Cosmic Tour Bus. Head down into the lounge, or back up to the door to leave.";
   tone([[220,0,.10],[330,.09,.17]],"triangle");
   return true;
 }
@@ -837,7 +1090,7 @@ function departure(dt) {
     if(liftTime>=1.65) {
       state="won";
       const passengers=lua?"the whole band and Lua":"the whole band";
-      show("BAND SAVED!", "The Cosmic Bus made it out with "+passengers+". Final score "+points.format(score)+".", "Play again", start);
+      show("BAND SAVED!", "The Cosmic Tour Bus made it out with "+passengers+". Final score "+points.format(score)+".", "Play again", start);
       $("hint").textContent="The band is back on the road. Somewhere in the future.";
     }
   }
@@ -845,7 +1098,7 @@ function departure(dt) {
 
 function resume() {
   held.clear();
-  touchDirections.clear();
+  releaseStick();
   state = "play";
   $("overlay").hidden = true;
   $("pause").textContent = "Pause";
@@ -868,22 +1121,27 @@ function blocked(x,y,r) {
     });
 }
 
-function move(a,dx,dy,r) {
+function blockedRoom(x,y,r) {
+  const {left,top,right,bottom}=roomFloor;
+  return x-r<left || y-r<top || x+r>right || y+r>bottom;
+}
+
+function move(a,dx,dy,r,collision=blocked) {
   let hit = false;
-  if (!blocked(a.x+dx,a.y,r)) a.x+=dx; else if (dx) hit=true;
-  if (!blocked(a.x,a.y+dy,r)) a.y+=dy; else if (dy) hit=true;
+  if (!collision(a.x+dx,a.y,r)) a.x+=dx; else if (dx) hit=true;
+  if (!collision(a.x,a.y+dy,r)) a.y+=dy; else if (dy) hit=true;
   return hit;
 }
 
-function fitAfterGrowth() {
+function fitAfterGrowth(actor,collision) {
   const size=radius();
-  if(!blocked(player.x,player.y,size)) return;
+  if(!collision(actor.x,actor.y,size)) return;
   for(let step=1;step<=18;step++) {
     for(let sector=0;sector<16;sector++) {
       const angle=sector*Math.PI/8;
-      const x=player.x+Math.cos(angle)*step, y=player.y+Math.sin(angle)*step;
-      if(!blocked(x,y,size)) {
-        player.x=x; player.y=y;
+      const x=actor.x+Math.cos(angle)*step, y=actor.y+Math.sin(angle)*step;
+      if(!collision(x,y,size)) {
+        actor.x=x; actor.y=y;
         return;
       }
     }
@@ -946,17 +1204,19 @@ function finish(enemy) {
   tone([[392,0,.14],[523,.14,.14],[659,.28,.15],[784,.43,.32]]);
 }
 
-function enemyStep(e,dt) {
+function enemyStep(e,dt,actor=player) {
+  const indoors=actor!==player, collision=indoors?blockedRoom:blocked;
   e.timer -= dt;
-  const gap = Math.hypot(player.x-e.x,player.y-e.y);
+  const gap = Math.hypot(actor.x-e.x,actor.y-e.y);
   if (e.mode === "hunt") {
-    if (gap < (e.chief ? 63 : 48) && clearLine(e,player,5)) {
-      e.dx = (player.x-e.x)/(gap||1);
-      e.dy = (player.y-e.y)/(gap||1);
+    const visible=indoors || clearLine(e,actor,5);
+    if (gap < (e.chief ? 63 : 48) && visible) {
+      e.dx = (actor.x-e.x)/(gap||1);
+      e.dy = (actor.y-e.y)/(gap||1);
       e.mode = "aim"; e.timer = e.chief ? .52 : .42;
     } else {
-      let aim = player;
-      if (!clearLine(e,player,5)) {
+      let aim = actor;
+      if (!visible) {
         const cell = tileAt(e.x,e.y);
         const options = adjacent(cell).filter(k => distance[k]>=0 &&
           (distance[cell]<0 || distance[k]<distance[cell]));
@@ -966,20 +1226,20 @@ function enemyStep(e,dt) {
       const dx = aim.x-e.x, dy = aim.y-e.y, length = Math.hypot(dx,dy)||1;
       const speed = e.chief ? 30 : e.guard ? 40 : 34;
       e.dx=dx/length; e.dy=dy/length;
-      move(e,e.dx*speed*dt,e.dy*speed*dt,5);
+      move(e,e.dx*speed*dt,e.dy*speed*dt,5,collision);
     }
   } else if(e.mode === "aim" && e.timer<=0) {
     e.mode="charge"; e.timer=e.chief?.53:.46;
   } else if(e.mode === "charge") {
     const speed=e.chief?130:121;
-    const hit=move(e,e.dx*speed*dt,e.dy*speed*dt,5);
+    const hit=move(e,e.dx*speed*dt,e.dy*speed*dt,5,collision);
     if(e.timer<=0 || hit) {
       e.mode="tired"; e.timer=e.chief?1.18:1.30;
       burst(e.x,e.y,"#d9b37d",5);
     }
   } else if(e.mode === "tired" && e.timer<=0) e.mode="hunt";
 
-  if (rainbowTime>0 || Math.hypot(player.x-e.x,player.y-e.y)>radius()+(e.chief?8:6)) return false;
+  if (rainbowTime>0 || Math.hypot(actor.x-e.x,actor.y-e.y)>radius()+(e.chief?8:6)) return false;
   if (e.mode === "tired") {
     burst(e.x,e.y,"#bfe96b",e.chief?24:12);
     tone([[190,0,.10],[104,.055,.17]],"triangle");
@@ -988,9 +1248,11 @@ function enemyStep(e,dt) {
       eaten++;
       score+=100;
       $("hint").textContent="Warrior absorbed  +100";
-      fitAfterGrowth();
+      fitAfterGrowth(actor,collision);
       if(eaten>=MEALS && !bossSpawned) {
         bossSpawned=true;
+        spawn(12,5,true);
+        if(chieftains>=2) spawn(14,5,false,true);
         $("hint").textContent="+100. The chieftain has left the longhouse!";
         tone([[123,0,.13],[146,.15,.21]]);
       }
@@ -998,9 +1260,9 @@ function enemyStep(e,dt) {
     }
     return true;
   }
-  if (e.mode === "charge" && player.safe<=0) {
-    health--; player.safe=1.3;
-    move(player,e.dx*10,e.dy*10,radius());
+  if (e.mode === "charge" && actor.safe<=0) {
+    health--; actor.safe=1.3;
+    move(actor,e.dx*10,e.dy*10,radius(),collision);
     burst(player.x,player.y,"#f67b61",8);
     tone([[78,0,.23]]);
     hud();
@@ -1025,11 +1287,16 @@ function showMeadowTimers() {
 function update(dt,elapsed=dt) {
   const active=["play","ascend","boarding","takeoff"].includes(state);
   const rate=slowTime>0?slowRate:1;
+  const rainbowWasActive=rainbowTime>0;
   if(active) {
     rainbowTime=Math.max(0,rainbowTime-elapsed);
     slowTime=Math.max(0,slowTime-elapsed);
   }
   updateWorld(dt*rate);
+  if(rainbowWasActive && rainbowTime===0 && interior?.key==="westTrail") {
+    $("hint").textContent="The mushrooms have grown back.";
+  }
+  updateLuaBarks(elapsed);
   if(rainbowTime<=0 && slowTime<=0) meadowPhase=0;
   else if(active) meadowPhase+=dt*rate;
   if(active) updateRainbow(elapsed);
@@ -1085,7 +1352,7 @@ function updateWorld(dt) {
         "Back to the village", () => {
           resume();
           $("hint").textContent=band.length===4
-            ? "The whole band is here. Head to the Cosmic Bus!"
+            ? "The whole band is here. Head to the Cosmic Tour Bus!"
             : "The fence is new. Your rescued bandmates are still with you.";
         });
     }
@@ -1093,16 +1360,17 @@ function updateWorld(dt) {
   if(state!=="play") return;
   let dx=0,dy=0;
   for(const key of held) { const d=directionKeys.get(key); dx+=d[0]; dy+=d[1]; }
-  for(const d of touchDirections.values()) { dx+=d[0]; dy+=d[1]; }
+  if(stickDirection) { dx+=stickDirection[0]; dy+=stickDirection[1]; }
   if(swipe?.direction) { dx+=swipe.direction[0]; dy+=swipe.direction[1]; }
+  const movementScale=stickDirection && !held.size && !swipe?.direction ? stickDirection[2] : 1;
   if(interior) {
-    exploreRoom(dx,dy,dt);
+    exploreRoom(dx,dy,dt,movementScale);
     return;
   }
   if(dx||dy) {
     const length=Math.hypot(dx,dy);
     player.dx=dx/length; player.dy=dy/length;
-    const speed=88-eaten*2;
+    const speed=(88-eaten*2)*movementScale;
     move(player,player.dx*speed*dt,player.dy*speed*dt,radius());
     if(enterRoom()) return;
     if(enterBus()) return;
@@ -1111,15 +1379,14 @@ function updateWorld(dt) {
   followAndFight(dt);
   player.safe=Math.max(0,player.safe-dt);
   routes();
-  const chiefWasReady=bossSpawned;
   for(let i=enemies.length-1;i>=0;i--) {
     if(enemyStep(enemies[i],dt)) enemies.splice(i,1);
     if(state!=="play") break;
   }
-  if (state==="play" && bossSpawned && !chiefWasReady) {
-    spawn(12,5,true);
-    if(chieftains>=2) spawn(14,5,false,true);
-  }
+  updateParticles(dt);
+}
+
+function updateParticles(dt) {
   for(const p of particles) { p.x+=p.dx*dt; p.y+=p.dy*dt; p.life-=dt; }
   particles=particles.filter(p=>p.life>0);
 }
@@ -1186,7 +1453,7 @@ function buildScenery() {
     rect(x+2,y+h-16,w-4,4,b.hall?palette.rust:palette.roofEdge);
     rect(x+w/2-6,y+h-12,12,12,palette.black);
     const door=doorFor(b);
-    rect(door.x-8,door.y,16,3,rooms[b.room]?palette.gold:"#be9a66");
+    rect(door.x-8,door.y,16,3,houseBandmates.has(b.room)?palette.gold:"#be9a66");
     if(b.skull) {
       ctx.save();
       ctx.translate(Math.round((x+w/2-6)/PIXEL),Math.round((y+10)/PIXEL));
@@ -1213,12 +1480,12 @@ function fenceArt([x,y],newFence) {
   rect(a+10,b+2,4,12,color);
 }
 
-function drawEnemy(e) {
+function drawEnemy(e,collision=blocked) {
   const x=e.x,y=e.y, big=e.chief?2:0;
   const step=e.mode==="tired"?0:Math.round(Math.sin(time*19+e.offset));
   if(e.mode==="aim") {
     for(let d=13;d<41;d+=7) {
-      if(blocked(x+e.dx*d,y+e.dy*d,2)) break;
+      if(collision(x+e.dx*d,y+e.dy*d,2)) break;
       rect(x+e.dx*d,y+e.dy*d,4,2,palette.gold);
     }
   }
@@ -1525,17 +1792,47 @@ function furnishHouse(key) {
   if(buildings.some(b=>b.room===key && b.skull)) deerSkull(208,80);
 }
 
-function drawBonusSprite({ink,pixels,colors=[ink,palette.cream]},x,y,facing=1,step=0) {
-  const left=x-pixels[0].length, top=y-pixels.length;
-  rect(left-2,y+3,pixels[0].length*2+4,4,"#272419");
+function paintBonusPixels({ink,pixels,colors=[ink,palette.cream]},paint) {
   for(const [row,line] of pixels.entries()) {
     for(const [column,pixel] of [...line].entries()) {
-      if(pixel==="0") continue;
-      const columnX=facing<0?line.length-1-column:column;
-      const pawOffset=row===pixels.length-1 ? (column<line.length/2?step:-step) : 0;
-      rect(left+columnX*2+pawOffset,top+row*2,2,2,colors[Number(pixel)-1]);
+      if(pixel!=="0") paint(column,row,colors[Number(pixel)-1]);
     }
   }
+}
+
+function addInventoryItem(item) {
+  const row=document.createElement("li"), sprite=document.createElement("canvas");
+  const name=document.createElement("span");
+  sprite.className="item-sprite";
+  sprite.setAttribute("aria-hidden","true");
+  sprite.width=12;
+  sprite.height=12;
+  const icon=sprite.getContext("2d");
+  if(icon) {
+    const x=Math.floor((sprite.width-item.pixels[0].length)/2);
+    const y=Math.floor((sprite.height-item.pixels.length)/2);
+    paintBonusPixels(item,(column,row,color)=>{
+      icon.fillStyle=color;
+      icon.fillRect(x+column,y+row,1,1);
+    });
+  }
+  name.textContent=item.name;
+  row.append(sprite,name);
+  $("inventory-list").append(row);
+  $("inventory-count").textContent=String(collected.size);
+  $("inventory-empty").hidden=true;
+}
+
+function drawBonusSprite(item,x,y,facing=1,step=0) {
+  const {pixels}=item;
+  const left=x-pixels[0].length, top=y-pixels.length;
+  rect(left-2,y+3,pixels[0].length*2+4,4,"#272419");
+  const width=pixels[0].length;
+  paintBonusPixels(item,(column,row,color)=>{
+    const columnX=facing<0?width-1-column:column;
+    const pawOffset=row===pixels.length-1 ? (column<width/2?step:-step) : 0;
+    rect(left+columnX*2+pawOffset,top+row*2,2,2,color);
+  });
 }
 
 function drawLua(x,y,facing,walking=false) {
@@ -1554,12 +1851,18 @@ function drawBonusItem(item) {
 
 function drawMushroom(x,y,index) {
   const width=index%2?12:16;
+  const pulse=reducedMotion?.matches?0:Math.sin(time*2.9+index*.65);
+  ctx.globalAlpha=.15+pulse*.035;
+  rect(x-width/2-6,y-14,width+12,23,"#1266ef");
+  ctx.globalAlpha=.25+pulse*.06;
+  rect(x-width/2-3,y-12,width+6,16,"#207dff");
+  ctx.globalAlpha=1;
   rect(x-width/2,y+2,width,4,"#283b26");
-  rect(x-2,y-3,4,8,"#dfd4b3");
-  rect(x-width/2,y-6,width,5,"#ac353e");
-  rect(x-width/2+2,y-10,width-4,5,"#e5535c");
-  rect(x-width/2+4,y-9,2,2,"#fff2ca");
-  rect(x+2,y-7,2,3,"#fff2ca");
+  rect(x-2,y-3,4,8,"#6dc5fa");
+  rect(x-width/2,y-6,width,5,"#247eff");
+  rect(x-width/2+2,y-10,width-4,5,"#49d2ff");
+  rect(x-width/2+4,y-9,2,2,"#c1faff");
+  rect(x+2,y-7,2,3,"#dcfbff");
 }
 
 function drawMeadowCircle() {
@@ -1612,13 +1915,23 @@ function drawTrail() {
   rect(197,154,18,10,"#6c5435");
   rect(195,152,22,5,"#a58350");
   if(interior.key==="westTrail") {
-    if(!mushroomsEaten) mushrooms.forEach(([x,y],index)=>drawMushroom(x,y,index));
-    for(const member of band) drawMusician(member.key,member.x,member.y,state==="play");
-    if(lua) drawLua(lua.x,lua.y,lua.facing,lua.walking && state==="play");
+    if(rainbowTime<=0) mushrooms.forEach(([x,y],index)=>drawMushroom(x,y,index));
+    drawIndoorParty();
   } else {
     drawMeadowCircle();
+    if(lua) {
+      const lap=reducedMotion?.matches?Math.PI:interior.luaLap;
+      const x=circle.x+46*Math.cos(lap);
+      const y=circle.y+35*Math.sin(lap);
+      drawLua(x,y,Math.sin(lap)>.01?-1:1,state==="play");
+    }
   }
   drawPlayer(cube);
+}
+
+function drawIndoorParty() {
+  for(const member of band) drawMusician(member.key,member.x,member.y,state==="play");
+  if(lua) drawLua(lua.x,lua.y,lua.facing,lua.walking && state==="play");
 }
 
 function drawInterior() {
@@ -1630,7 +1943,7 @@ function drawInterior() {
     drawBusInterior();
     return;
   }
-  const room=rooms[interior.key], x=208, y=101;
+  const musician=houseBandmates.get(interior.key), room=rooms[musician], x=208, y=101;
   rect(0,0,W,H,palette.black);
   rect(60,48,296,190,palette.wall);
   rect(68,58,280,172,palette.field);
@@ -1648,8 +1961,8 @@ function drawInterior() {
     rect(x-23,y-7,8,10,room.color);
     rect(x+13,y-11,12,20,palette.black);
     rect(x+15,y-7,8,10,room.color);
-    if(!band.some(member=>member.key===interior.key)) {
-      drawMusician(interior.key,x,y);
+    if(!band.some(member=>member.key===musician)) {
+      drawMusician(musician,x,y);
       if(Math.sin(time*5)>-.3) {
         rect(x-2,y-27,4,8,palette.gold);
         rect(x-2,y-16,4,3,palette.gold);
@@ -1659,11 +1972,10 @@ function drawInterior() {
   for(const item of bonusRooms[interior.key]) {
     if(!collected.has(item.id)) drawBonusItem(item);
   }
-  if(lua && interior.key==="cottage" && !band.some(member=>member.key==="lead")) {
-    const {x,y}=interior.cube;
-    drawLua(x<320?x+16:x-16,y+7,x<320?-1:1);
-  }
+  for(const enemy of houseWarriors.get(interior.key) || []) drawEnemy(enemy,blockedRoom);
+  drawIndoorParty();
   drawPlayer(interior.cube);
+  for(const p of particles) rect(p.x,p.y,2,2,p.color);
 }
 
 function render() {
@@ -1694,6 +2006,28 @@ function render() {
   }
 }
 
+function presentWorld() {
+  if(!landscapeCamera?.matches) {
+    display.drawImage(world,0,0);
+    return;
+  }
+  const scaleX=canvas.width/world.width, scaleY=canvas.height/world.height;
+  if(state==="takeoff" || state==="won") {
+    const scale=Math.min(scaleX,scaleY);
+    const width=world.width*scale, height=world.height*scale;
+    display.fillStyle=palette.black;
+    display.fillRect(0,0,canvas.width,canvas.height);
+    display.drawImage(world,(canvas.width-width)/2,(canvas.height-height)/2,width,height);
+    return;
+  }
+  const scale=Math.max(scaleX,scaleY);
+  const width=canvas.width/scale, height=canvas.height/scale;
+  const target=interior?.cube || player;
+  const x=Math.max(0,Math.min(world.width-width,target.x/PIXEL-width/2));
+  const y=Math.max(0,Math.min(world.height-height,target.y/PIXEL-height/2));
+  display.drawImage(world,x,y,width,height,0,0,canvas.width,canvas.height);
+}
+
 function tick(now) {
   const elapsed=last?(now-last)/1000:0;
   last=now;
@@ -1701,7 +2035,37 @@ function tick(now) {
   updateMusic();
   updateMeadowLook();
   render();
+  presentWorld();
   requestAnimationFrame(tick);
+}
+
+function fitPlayfield() {
+  const screen=$("screen");
+  const chrome=document.querySelectorAll("main > header, main > .hud, main > footer, main > .touch");
+  const verticalMargin=style=>parseFloat(style.marginTop)+parseFloat(style.marginBottom);
+  const resize=()=>{
+    const body=getComputedStyle(document.body);
+    let height=parseFloat(body.paddingTop)+parseFloat(body.paddingBottom)+1;
+    for(const element of chrome) {
+      const style=getComputedStyle(element);
+      if(style.display!=="none" && style.gridColumnStart!=="3") {
+        height+=element.getBoundingClientRect().height+verticalMargin(style);
+      }
+    }
+    screen.style.setProperty("--game-chrome",`${Math.ceil(height)}px`);
+    const width=landscapeCamera?.matches && screen.clientWidth ? screen.clientWidth : world.width;
+    const fieldHeight=landscapeCamera?.matches && screen.clientHeight ? screen.clientHeight : world.height;
+    if(canvas.width!==width) canvas.width=width;
+    if(canvas.height!==fieldHeight) canvas.height=fieldHeight;
+    display.imageSmoothingEnabled=false;
+  };
+  if(typeof ResizeObserver==="function") {
+    const observer=new ResizeObserver(resize);
+    for(const element of chrome) observer.observe(element);
+  }
+  window.addEventListener("resize",resize);
+  landscapeCamera?.addEventListener?.("change",resize);
+  resize();
 }
 
 function drawLogo() {
@@ -1763,7 +2127,7 @@ $("initials").addEventListener("keydown",e=>{
   }
 });
 window.addEventListener("keydown", e=>{
-  if($("scoreboard").open) return;
+  if($("scoreboard").open || $("inventory-items").contains(e.target)) return;
   const key=e.key.toLowerCase();
   if(directionKeys.has(key)) {
     if(state!=="play") return;
@@ -1773,17 +2137,50 @@ window.addEventListener("keydown", e=>{
 });
 window.addEventListener("keyup",e=>held.delete(e.key.toLowerCase()));
 window.addEventListener("blur",()=>{
-  held.clear(); touchDirections.clear(); swipe=null;
+  held.clear(); releaseStick(); swipe=null;
   if(state==="play") togglePause();
 });
-for(const button of document.querySelectorAll("[data-key]")) {
-  button.addEventListener("pointerdown",e=>{
-    e.preventDefault(); button.setPointerCapture(e.pointerId);
-    touchDirections.set(e.pointerId,directionKeys.get(button.dataset.key));
-  });
-  for(const event of ["pointerup","pointercancel","lostpointercapture"]) {
-    button.addEventListener(event,e=>touchDirections.delete(e.pointerId));
+const thumbstick=$("thumbstick");
+function updateStick(event) {
+  if(event.pointerId!==stickPointer) return;
+  const bounds=thumbstick.getBoundingClientRect();
+  const dx=event.clientX-bounds.left-bounds.width/2;
+  const dy=event.clientY-bounds.top-bounds.height/2;
+  const distance=Math.hypot(dx,dy), reach=bounds.width*.29, deadZone=bounds.width*.11;
+  const scale=distance?Math.min(1,reach/distance):0;
+  thumbstick.style.setProperty("--stick-x",`${dx*scale}px`);
+  thumbstick.style.setProperty("--stick-y",`${dy*scale}px`);
+  if(distance<=deadZone) {
+    stickDirection=null;
+    return;
   }
+  const octant=Math.PI/4;
+  const angle=Math.round(Math.atan2(dy,dx)/octant)*octant;
+  const pressure=Math.min(1,(distance-deadZone)/(reach-deadZone));
+  stickDirection=[Math.round(Math.cos(angle)),Math.round(Math.sin(angle)),.45+.45*pressure];
+}
+
+function releaseStick(pointerId=stickPointer) {
+  if(stickPointer===null || pointerId!==stickPointer) return;
+  stickPointer=null;
+  stickDirection=null;
+  thumbstick.style.removeProperty("--stick-x");
+  thumbstick.style.removeProperty("--stick-y");
+  thumbstick.removeAttribute("data-engaged");
+  if(thumbstick.hasPointerCapture(pointerId)) thumbstick.releasePointerCapture(pointerId);
+}
+
+thumbstick.addEventListener("pointerdown",e=>{
+  if(state!=="play" || stickPointer!==null || e.button!==0) return;
+  e.preventDefault();
+  thumbstick.setPointerCapture(e.pointerId);
+  stickPointer=e.pointerId;
+  thumbstick.setAttribute("data-engaged","");
+  updateStick(e);
+});
+thumbstick.addEventListener("pointermove",updateStick);
+for(const event of ["pointerup","pointercancel","lostpointercapture"]) {
+  thumbstick.addEventListener(event,e=>releaseStick(e.pointerId));
 }
 canvas.addEventListener("pointerdown",e=>{
   if(state!=="play" || e.pointerType==="mouse") return;
@@ -1801,6 +2198,7 @@ for(const event of ["pointerup","pointercancel","lostpointercapture"]) {
 }
 drawLogo();
 round();
+fitPlayfield();
 overlayAction=start;
 requestAnimationFrame(tick);
 </script>
