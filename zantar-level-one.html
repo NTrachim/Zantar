@@ -267,7 +267,7 @@ const rooms = {
 };
 const luaBonus = {id:"lua",name:"Lua the Dog",points:1000,x:275,y:134,ink:"#d3a477",
   pixels:["0001010","0001111","1111121","0111100","0100100"]};
-const bonusRooms = {
+const defaultBonusRooms = {
   lead: [{id:"mic",name:"Microphone",points:200,x:119,y:156,ink:"#b2adbb",pixels:["00010","00121","00110","01000","10000"]}],
   rhythm: [{id:"bobby",name:"Bag of Comfy Bobby",points:500,x:130,y:142,
     colors:["#9baec0","#e4eff2","#6c9b49","#a5c865"],
@@ -287,6 +287,7 @@ const bonusRooms = {
     {id:"fuzz",name:"Todd’s Fuzz Pedal",points:200,x:129,y:162,ink:"#be8bb5",pixels:["10101","11111","12221","11011","11111"]}
   ]
 };
+let bonusRooms=defaultBonusRooms;
 const band = [];
 const houseBandmates = new Map(), houseWarriors = new Map();
 const personalLoot = {lead:"tuner",rhythm:"delay",bass:"fuzz",drums:"sticks"};
@@ -329,7 +330,7 @@ let swipe = null, overlayAction;
 let stickPointer=null, stickDirection=null;
 let interior = null, busExitLatch = false;
 let lua = null;
-let mushroomsArmed=true, circleUsed=false, rainbowTime=0, slowTime=0, rainbowIndex=0;
+let mushroomsArmed=true, rainbowTime=0, slowTime=0, rainbowIndex=0;
 let meadowPhase=0;
 let audioOutput, musicOutput, barkNoise, audioRequest = 0;
 const musicParts = new Map();
@@ -730,6 +731,14 @@ function round() {
 
 function randomizeHouses() {
   const houses=buildings.map(b=>b.room);
+  const pickups=Object.values(defaultBonusRooms).flat();
+  bonusRooms={};
+  for(const [house,slots] of Object.entries(defaultBonusRooms)) {
+    bonusRooms[house]=slots.map(({x,y})=>{
+      const [item]=pickups.splice(Math.floor(Math.random()*pickups.length),1);
+      return {...item,x,y};
+    });
+  }
   houseBandmates.clear();
   houseWarriors.clear();
   for(const key of Object.keys(rooms)) {
@@ -756,7 +765,6 @@ function start() {
   $("inventory-empty").hidden=false;
   lua=null;
   mushroomsArmed=true;
-  circleUsed=false;
   rainbowTime=0;
   slowTime=0;
   rainbowIndex=0;
@@ -897,6 +905,7 @@ function enterTrail() {
      !blocked(player.x,trailGate.y,radius())) player.y=trailGate.y;
   if(Math.abs(player.y-trailGate.y)+radius()>trailGate.half || nearEdge>4+radius()+3.1) return false;
   interior={key:west?"westTrail":"eastTrail",direction,edge,luaLap:Math.PI,
+    inCircle:false,
     cube:{x:edge+direction*(radius()+12),y:trailGate.y,dx:direction,dy:0,safe:0}};
   if(west) {
     mushroomsArmed=true;
@@ -938,12 +947,15 @@ function exploreTrail(dx,dy,dt,movementScale=1) {
   } else if(lua) {
     interior.luaLap=(interior.luaLap+dt*1.65)%(2*Math.PI);
   }
-  if(interior.key==="eastTrail" && !circleUsed && Math.hypot(cube.x-circle.x,cube.y-circle.y)<28) {
+  if(interior.key==="eastTrail") {
+    const distance=Math.hypot(cube.x-circle.x,cube.y-circle.y);
+    if(distance>=36) interior.inCircle=false;
+    if(distance>=28 || interior.inCircle) return;
+    interior.inCircle=true;
     if(!band.length) {
       $("hint").textContent="Room for a whole band here. Come back with a bandmate.";
       return;
     }
-    circleUsed=true;
     slowTime=meadowDuration;
     $("hint").textContent="The band passes a joint. Even the music slows down.";
   }
@@ -1877,7 +1889,7 @@ function drawMeadowCircle() {
     const member=band[index];
     if(member) drawMusician(member.key,x+dx,y+dy);
   }
-  if(!circleUsed || slowTime<=0) return;
+  if(slowTime<=0) return;
   const phase=reducedMotion?.matches?0:time;
   rect(x-2,y-1,7,2,"#ddd4b7");
   rect(x+5,y-1,2,2,"#e99b63");
