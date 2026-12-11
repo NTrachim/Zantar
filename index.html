@@ -41,6 +41,56 @@
       filter: sepia(.42) saturate(1.18) brightness(1.04) contrast(1.07);
     }
 
+    .stage > canvas[data-stereo="true"] { filter: none; }
+
+    .stereo-control {
+      position: fixed;
+      z-index: 2;
+      top: calc(12px + env(safe-area-inset-top, 0px));
+      right: calc(12px + env(safe-area-inset-right, 0px));
+      text-align: right;
+    }
+
+    .stereo-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-height: 44px;
+      padding: 6px 10px;
+      border: 1px solid #316043;
+      box-shadow: inset 0 0 0 2px #091b11, 3px 3px #000;
+      color: #b6e5ae;
+      background: #0b1810;
+      font: inherit;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .stereo-toggle:hover { border-color: #a2d18c; }
+    .stereo-toggle[aria-pressed="true"] { color: #f8d9a5; border-color: #e0ad67; }
+    .stereo-toggle:focus-visible { outline: 2px solid #f2d07d; outline-offset: 3px; }
+    .stereo-toggle:disabled { opacity: .65; cursor: wait; }
+
+    .glasses {
+      display: inline-flex;
+      gap: 3px;
+      padding: 3px;
+      background: #a4a59d;
+    }
+    .glasses::before, .glasses::after { content: ""; width: 8px; height: 6px; }
+    .glasses::before { background: #b7414b; }
+    .glasses::after { background: #4267c0; }
+
+    #stereo-status {
+      max-width: min(72vw, 260px);
+      margin: 5px 0 0 auto;
+      padding: 4px 6px;
+      color: #f2d07d;
+      background: #0b1810;
+    }
+    #stereo-status:empty { display: none; }
+
     .dashboard {
       position: absolute;
       inset: 0;
@@ -351,7 +401,7 @@
 <body>
   <main>
     <div class="stage">
-      <img id="bus-gif" src="assets/zantar.gif?v=8mm"
+      <img id="bus-gif" src="assets/zantar.gif?v=clean-3d"
            alt="A gelatinous cube drives the Cosmic Tour Bus through space.">
       <canvas id="bus-canvas" width="480" height="270" hidden
               role="img"
@@ -374,6 +424,14 @@
       </div>
     </div>
   </main>
+
+  <div class="stereo-control">
+    <button class="stereo-toggle" id="stereo-toggle" type="button" aria-pressed="false"
+            aria-controls="bus-canvas" title="Red lens on left, blue lens on right" hidden>
+      <span class="glasses" aria-hidden="true"></span><span>3D Glasses</span>
+    </button>
+    <p id="stereo-status" role="status"></p>
+  </div>
 
   <a class="play-link" href="./zantar-level-one.html">
     <span class="joystick" aria-hidden="true"><span class="joystick-stick"></span></span>
@@ -424,12 +482,56 @@
 
       const width = canvas.width;
       const height = canvas.height;
+      const stereoToggle = document.getElementById("stereo-toggle");
+      const stereoStatus = document.getElementById("stereo-status");
+      let stereoSheet;
+      let stereo = false;
+      let previousFrame = 0;
       context.imageSmoothingEnabled = false;
+
+      function validSheet(image) {
+        return image.naturalWidth === width * SHEET_COLUMNS &&
+          image.naturalHeight === height * Math.ceil(FRAME_COUNT / SHEET_COLUMNS);
+      }
+
+      function useStereo(enabled) {
+        stereo = enabled;
+        canvas.dataset.stereo = String(enabled);
+        stereoToggle.setAttribute("aria-pressed", String(enabled));
+        drawFrame(previousFrame);
+      }
+
+      stereoToggle.addEventListener("click", () => {
+        if (stereoSheet) {
+          useStereo(!stereo);
+          return;
+        }
+        if (stereoToggle.disabled) return;
+        stereoToggle.disabled = true;
+        stereoStatus.textContent = "Loading 3D…";
+        const image = new Image();
+        const unavailable = () => {
+          stereoToggle.disabled = false;
+          stereoStatus.textContent = "3D couldn’t load. Try again.";
+        };
+        image.onerror = unavailable;
+        image.onload = () => {
+          if (!validSheet(image)) {
+            unavailable();
+            return;
+          }
+          stereoSheet = image;
+          stereoToggle.disabled = false;
+          stereoStatus.textContent = "";
+          useStereo(true);
+        };
+        image.src = "assets/zantar-3d-frames.webp?v=1";
+      });
 
       function drawFrame(index) {
         const x = (index % SHEET_COLUMNS) * width;
         const y = Math.floor(index / SHEET_COLUMNS) * height;
-        context.drawImage(sheet, x, y, width, height, 0, 0, width, height);
+        context.drawImage(stereo ? stereoSheet : sheet, x, y, width, height, 0, 0, width, height);
 
         // Follow the roll baked into this exact frame.
         const cycle = 2 * Math.PI * index / FRAME_COUNT;
@@ -438,14 +540,14 @@
       }
 
       sheet.onload = () => {
-        if (sheet.naturalWidth !== 3840 || sheet.naturalHeight !== 1350) return;
+        if (!validSheet(sheet)) return;
 
         drawFrame(0);
         canvas.hidden = false;
         gif.hidden = true;
+        stereoToggle.hidden = false;
 
         let start;
-        let previousFrame = 0;
 
         function animate(now) {
           start ??= now;
@@ -463,7 +565,7 @@
         requestAnimationFrame(animate);
       };
 
-      sheet.src = "assets/zantar-frames.webp?v=8mm";
+      sheet.src = "assets/zantar-frames.webp?v=clean-3d";
     }
 
     function setPlaying(value) {
