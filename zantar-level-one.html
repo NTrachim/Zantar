@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zantar the Arcade Game · Version 67</title>
+<title>Zantar the Arcade Game · Version 73</title>
 <style>
   :root { color-scheme: dark; --ink:#050405; --panel:#0f150e; --line:#40512b; --green:#b8dd63; --gold:#f5bd72; --muted:#bbc491; }
   * { box-sizing:border-box; }
@@ -420,6 +420,8 @@ const personalLoot = {lead:"tuner",rhythm:"delay",bass:"fuzz",drums:"sticks"};
 const collected = new Set();
 const trail = [];
 const bus = {x:221,y:221,w:50,h:25,doorX:246};
+const tourBusScale=1.25;
+const tourBusWidth=bus.w*tourBusScale, tourBusHeight=bus.h*tourBusScale;
 const busCables = [
   ["#dc7593",[[154,175],[154,193],[165,202],[187,205],[205,203],[214,197],[211,191],[200,189],[190,194],[193,204],[211,213],[239,216],[254,224]]],
   ["#78bac9",[[166,175],[166,187],[173,200],[195,213],[216,219],[236,218],[246,212],[240,205],[225,202],[198,206],[180,216],[159,217],[147,214]]],
@@ -438,10 +440,10 @@ const meadowTrees = Array.from({length:22},(_,i)=>[10+i*19,(i%2?42:220)+(i%3)*6]
 const trailGate = {y:136, half:8, hedge:12};
 const forestKeys = ["westTrail","eastTrail"];
 const tourAreas = {
-  marina:{hint:"Cross the lumber yard to the dock and houseboat.", jam:"The Barge. She's still floatin and the band's still swayin'", house:{x:55,y:103,w:150,h:56}, parking:{x:318,y:156},camp:{x:339,y:94}},
-  northMeadow:{hint:"The dome is up in the meadow.", jam:"The Dome. Acoustics are sounding weeeird but gooood.", house:{x:248,y:67,w:104,h:104}, parking:{x:244,y:224},camp:{x:190,y:150,fire:true}},
-  eastMeadow:{hint:"The cabin sits above the lake.", jam:"Cabin on the lake, the band is rippin!", house:{x:316,y:75,w:82,h:64,stairs:{run:30,width:26,overlap:16}}, parking:{x:30,y:160},camp:{x:260,y:140,fire:true}},
-  ranch:{hint:"The old ranch sits among the Joshua trees.", jam:"Desert Ranch. Gettin real twangy in here fellers", house:{x:93,y:105,w:98,h:58}, parking:{x:216,y:114},camp:{x:269,y:177}}
+  marina:{hint:"Cross the sketchy looking lumber yard dock down to The Barge Inn.", jam:"The Barge. She's still floatin and the band's still swayin'", house:{x:100,y:105,w:98,h:56}, parking:{x:308,y:156},camp:{x:339,y:94}},
+  northMeadow:{hint:"The Dome of Doom! Let's shred.", jam:"The Dome. Acoustics are sounding weeeird but gooood.", house:{x:255,y:74,w:90,h:61}, parking:{x:244,y:216},camp:{x:190,y:150,fire:true}},
+  eastMeadow:{hint:"Lost Lake? Lone Lane?  Where are we?", jam:"Cabin on the lake, the band is rippin!", house:{x:260,y:112,w:82,h:64,stairs:{run:30,width:26,overlap:16}}, parking:{x:30,y:160},camp:{x:225,y:113,fire:true}},
+  ranch:{hint:"The old ranch sits among the Joshua trees and look, there! the YahYah room!", jam:"Desert Ranch. Gettin real twangy in here fellers", house:{x:93,y:105,w:98,h:58}, parking:{x:216,y:114},camp:{x:121,y:212}}
 };
 const tourKeys = Object.keys(tourAreas);
 const tourVenues = {
@@ -471,11 +473,17 @@ const venueAcoustics = {
 };
 let venueSweep;
 const marinaShore=262, marinaHorizon=72;
+const marinaDock={left:121,top:161,bottom:205};
+const lakeShore=[[0,251],[38,248],[74,255],[106,242],[139,230],[170,241],[206,247],
+  [237,238],[269,230],[300,236],[328,252],[355,261],[389,259],[416,251]];
+const lakePines=[[15,117,25],[52,111,31],[89,121,24],[124,106,28],[145,121,26],
+  [273,103,26],[362,118,29],[392,110,28],[15,208,30],[47,219,27],[90,229,36],
+  [120,219,29],[184,230,24],[232,223,32],[268,216,29],[329,219,31],[402,215,32]];
 const domeHorizon=54;
 const lumberStacks = [
   {x:273,y:79,w:31,h:19,kind:"logs"},
   {x:379,y:77,w:28,h:16,kind:"boards"},
-  {x:272,y:113,w:32,h:21,kind:"boards"},
+  {x:272,y:111,w:25,h:15,kind:"boards"},
   {x:376,y:102,w:26,h:15,kind:"bench"},
   {x:281,y:220,w:38,h:19,kind:"logs"},
   {x:352,y:222,w:48,h:24,kind:"boards"}
@@ -1461,7 +1469,7 @@ function openTourArea(key,x,y,dx,dy) {
 }
 
 function showTourAreaHint(key) {
-  $("hint").textContent=tourAreas[key].hint+" Look for mushrooms, join the smoke circle, or reboard at the bus’s north door.";
+  $("hint").textContent=tourAreas[key].hint;
 }
 
 function enterTrail() {
@@ -1550,18 +1558,23 @@ function blockedTour(x,y,r) {
   if(x-r<4 || x+r>W-4 || y-r<4 || y+r>H-4) return true;
   if(interior.key==="marina") {
     if(y-r<marinaHorizon) return true;
-    if(x-r<marinaShore && (x-r<100 || y-r<159 || y+r>211)) return true;
+    if(x-r<marinaShore &&
+       (x-r<marinaDock.left || y-r<marinaDock.top || y+r>marinaDock.bottom)) return true;
     if(lumberStacks.some(stack=>x+r>stack.x && x-r<stack.x+stack.w &&
                                y+r>stack.y && y-r<stack.y+stack.h)) return true;
   }
-  if(interior.key==="eastMeadow" && y-r<66) return true;
+  if(interior.key==="eastMeadow") {
+    if(y-r<66) return true;
+    const bank=Math.min(lakeShoreY(x-r),lakeShoreY(x),lakeShoreY(x+r));
+    if(y+r>bank) return true;
+  }
   if(interior.key==="ranch" && y-r<ranchHorizon) return true;
   const {house:h,parking}=tourAreas[interior.key];
-  if(x+r>parking.x && x-r<parking.x+bus.w && y+r>parking.y && y-r<parking.y+bus.h) return true;
+  if(x+r>parking.x && x-r<parking.x+tourBusWidth && y+r>parking.y && y-r<parking.y+tourBusHeight) return true;
   if(interior.key==="northMeadow") {
     if(y-r<domeHorizon) return true;
     const centerX=h.x+h.w/2, centerY=h.y+h.h/2;
-    return Math.hypot(x-centerX,y-centerY)<h.w/2+r;
+    return Math.hypot((x-centerX)/(h.w/2+r),(y-centerY)/(h.h/2+r))<1;
   }
   const base=h.y+h.h;
   const wallBase=h.stairs?base-h.stairs.run+h.stairs.overlap:base;
@@ -1580,7 +1593,7 @@ function exploreTourArea(dx,dy,dt,movementScale=1) {
     move(cube,cube.dx*distance,cube.dy*distance,r,blockedTour);
   }
   const {house,parking}=tourAreas[key];
-  if(dy>0 && Math.abs(cube.x-parking.x-bus.w/2)<14 &&
+  if(dy>0 && Math.abs(cube.x-parking.x-tourBusWidth/2)<14*tourBusScale &&
      cube.y>=parking.y-r-5 && cube.y<=parking.y-r+.1) {
     openTourBus();
     return;
@@ -1656,7 +1669,7 @@ function openTourPicker() {
 
 function chooseDestination(key) {
   const {parking}=tourAreas[key];
-  openTourArea(key,parking.x+bus.w+radius()+8,parking.y+bus.h/2,1,0);
+  openTourArea(key,parking.x+tourBusWidth+radius()+8,parking.y+tourBusHeight/2,1,0);
   resume();
   $("tour-picker").close();
 }
@@ -2414,36 +2427,39 @@ function drawMusician(key,x,y,walking=false,paint=rect) {
   }
 }
 
-function drawBus(location=bus) {
+function drawBus(location=bus,scale=1) {
   if(state==="won") return;
   const flying=state==="takeoff";
   const x=location.x+(flying?liftTime*liftTime*82:0);
   const y=location.y-(flying?liftTime*liftTime*135:0);
   const ready=band.length===4;
+  const paint=(left,top,width,height,color)=>{
+    rect(x+left*scale,y+top*scale,width*scale,height*scale,color);
+  };
   if(flying) {
     const flare=10+4*Math.sin(time*39);
-    rect(x-flare+3,y+9,flare,7,palette.rust);
-    rect(x-flare+9,y+11,flare-2,3,palette.cream);
-  } else rect(x+2,y+23,48,4,palette.black);
-  rect(x+5,y+3,40,22,palette.black);
-  rect(x,y+5,50,15,palette.forest);
-  rect(x+4,y+3,43,19,palette.guard);
-  rect(x+5,y+3,40,3,palette.cream);
-  rect(x+5,y+19,40,3,palette.forest);
-  rect(x+8,y+7,29,8,"#292c46");
-  rect(x+9,y+7,27,2,"#ab9adc");
-  for(let pillar=14;pillar<37;pillar+=8) rect(x+pillar,y+7,2,8,palette.guard);
-  rect(x+40,y+7,7,8,palette.field);
-  rect(x+45,y+15,5,3,palette.cream);
-  rect(x+1,y+15,4,3,palette.rust);
+    paint(-flare+3,9,flare,7,palette.rust);
+    paint(-flare+9,11,flare-2,3,palette.cream);
+  } else paint(2,23,48,4,palette.black);
+  paint(5,3,40,22,palette.black);
+  paint(0,5,50,15,palette.forest);
+  paint(4,3,43,19,palette.guard);
+  paint(5,3,40,3,palette.cream);
+  paint(5,19,40,3,palette.forest);
+  paint(8,7,29,8,"#292c46");
+  paint(9,7,27,2,"#ab9adc");
+  for(let pillar=14;pillar<37;pillar+=8) paint(pillar,7,2,8,palette.guard);
+  paint(40,7,7,8,palette.field);
+  paint(45,15,5,3,palette.cream);
+  paint(1,15,4,3,palette.rust);
   if(!flying) {
-    rect(x+20,y,10,4,ready?palette.cream:palette.gold);
-    if(ready && Math.sin(time*7)>-.35) rect(x+23,y-6,4,4,palette.cream);
+    paint(20,0,10,4,ready?palette.cream:palette.gold);
+    if(ready && Math.sin(time*7)>-.35) paint(23,-6,4,4,palette.cream);
   }
   for(const [index,[sx,sy]] of [[5,4],[38,5],[29,24]].entries()) {
     if(Math.sin(time*8+index*2)>.1) {
-      rect(x+sx-3,y+sy,7,1,palette.cream);
-      rect(x+sx,y+sy-3,1,7,palette.cream);
+      paint(sx-3,sy,7,1,palette.cream);
+      paint(sx,sy-3,1,7,palette.cream);
     }
   }
 }
@@ -2862,37 +2878,46 @@ function drawTourWater(x,y,w,h,palette,ripples=44,pace=7) {
   }
 }
 
-function drawDomePlan({x,y,w,h}) {
-  const cx=x+w/2, cy=y+h/2;
-  const ring=(count,radius)=>Array.from({length:count},(_,i)=>{
-    const angle=3*Math.PI/4+i*2*Math.PI/count;
-    return [cx+Math.cos(angle)*radius,cy+Math.sin(angle)*radius];
-  });
-  const outer=ring(12,w/2-2), inner=ring(6,w*.26);
-  const line="#9bd2b6";
-  const facets=["#356f71","#497e76","#548e80","#2e6269","#346d78","#43787c"];
-  function face(a,b,c,color) {
-    const points=[a,b,c];
-    ctx.fillStyle=color;
+function drawDome({x,y,w,h}) {
+  const rows=[
+    [[50,0]],
+    [[25,11],[39,9],[61,10],[75,12]],
+    [[13,24],[29,22],[50,20],[71,22],[87,24]],
+    [[5,43],[18,39],[38,35],[62,35],[82,39],[95,43]],
+    [[1,65],[12,62],[29,56],[50,53],[71,56],[88,62],[99,65]],
+    [[2,83],[15,81],[31,76],[50,73],[69,76],[85,81],[98,83]],
+    [[6,100],[20,100],[33,100],[50,100],[67,100],[80,100],[94,100]]
+  ].map(row=>row.map(([u,v])=>[x+w*u/100,y+2+(h-2)*v/100]));
+  const facets=["#c5c3b4","#d9d5c7","#e5e1d3","#a8afaa","#cbcfc5","#b7bbb3"];
+  const line="#fffdf3";
+  const triangles=[];
+  for(let band=1;band<rows.length;band++) {
+    const upper=rows[band-1], lower=rows[band];
+    let u=0,l=0;
+    while(u<upper.length-1 || l<lower.length-1) {
+      if(l===lower.length-1 ||
+        (u<upper.length-1 && Math.abs(upper[u+1][0]-lower[l][0])<Math.abs(lower[l+1][0]-upper[u][0]))) {
+        triangles.push([upper[u],upper[++u],lower[l]]);
+      } else {
+        triangles.push([upper[u],lower[l],lower[++l]]);
+      }
+    }
+  }
+  for(const [i,[a,b,c]] of triangles.entries()) {
+    ctx.fillStyle=facets[(i*7+Math.floor(i/5))%facets.length];
     ctx.beginPath();
     ctx.moveTo(a[0]/PIXEL,a[1]/PIXEL);
-    for(const point of points.slice(1)) ctx.lineTo(point[0]/PIXEL,point[1]/PIXEL);
+    ctx.lineTo(b[0]/PIXEL,b[1]/PIXEL);
+    ctx.lineTo(c[0]/PIXEL,c[1]/PIXEL);
     ctx.closePath();
     ctx.fill();
+  }
+  // Draw the struts last so all the triangular panes stay visible.
+  for(const [a,b,c] of triangles) {
     pixelLine(...a,...b,line);
     pixelLine(...b,...c,line);
     pixelLine(...c,...a,line);
   }
-  const apex=[cx,cy];
-  for(let i=0;i<6;i++) {
-    const a=outer[2*i], b=outer[2*i+1], c=outer[(2*i+2)%12];
-    const p=inner[i], q=inner[(i+1)%6];
-    face(a,b,p,facets[i]);
-    face(b,c,q,facets[(i+2)%6]);
-    face(b,q,p,facets[(i+3)%6]);
-    face(p,q,apex,facets[(i+1)%6]);
-  }
-  rect(cx-2,cy-2,4,4,"#d6efb7");
 }
 
 function drawOutdoorRock(x,y,w,h,ink="#576052",highlight="#8a8d72") {
@@ -2923,12 +2948,6 @@ function drawLakesideDetails() {
     rect(x-2,y-3,4,6,"#638351");
     rect(x+2,y-1,4,2,"#1a3540");
     if(x%3===1) rect(x-2,y-4,3,3,"#d7aa9d");
-  }
-  for(const [x,y] of [[19,100],[67,107],[117,104],[174,98],[230,99],[281,97],[399,153],[306,194]]) {
-    rect(x-2,y-3,4,14,"#594c37");
-    rect(x-8,y-13,16,13,"#285742");
-    rect(x-5,y-20,10,10,"#497952");
-    rect(x-8,y-8,5,5,"#598258");
   }
   const t=reducedMotion?.matches?2:interior.fireflyTime;
   for(let i=0;i<3;i++) {
@@ -2984,10 +3003,6 @@ function drawOceanWildlife() {
       rect(x-7,y+2,5,2,"#52777b");
     }
   }
-  for(let i=0;i<2;i++) {
-    const x=(t*(19+i*4)+i*82)%marinaShore;
-    drawFlyingBird(x,70+i*20+Math.sin(t+i)*5,Math.sin(t*8+i)>0,"#efe0b6");
-  }
   drawForegroundSeal(reducedMotion?.matches?0:t);
 }
 
@@ -3003,27 +3018,28 @@ function drawCattleSkull(x,y) {
 }
 
 function drawBargeShack(x,y,w,h) {
-  rect(x-13,y+28,w+26,h-19,"#78553a");
-  rect(x-11,y+h-5,w+22,12,"#49352d");
-  rect(x-5,y+h+7,w+10,3,"#706453");
+  rect(x-8,y+23,w+16,h-15,"#78553a");
+  rect(x-7,y+h-5,w+14,11,"#49352d");
+  rect(x-2,y+h+5,w+4,3,"#706453");
   const boards=["#704d3c","#5e4d42","#746b4a","#79604f","#514f45","#895b45"];
-  for(let i=0;i<15;i++) {
-    rect(x+i*10,y+7,10,h-11,boards[i%boards.length]);
-    rect(x+i*10,y+10+(i*7)%27,2,11,"#9d7b5d");
+  for(let offset=0;offset<w;offset+=8) {
+    const index=offset/8;
+    rect(x+offset,y+7,Math.min(8,w-offset),h-11,boards[index%boards.length]);
+    rect(x+offset,y+10+(index*7)%27,2,11,"#9d7b5d");
   }
   rect(x-4,y-6,w+8,16,"#59483b");
-  rect(x-4,y-7,59,4,"#a18a63");
-  rect(x+57,y-3,24,11,"#2c2826");
-  rect(x+61,y-2,7,5,"#a28c69");
-  rect(x+78,y+3,12,7,"#2c2826");
-  rect(x+91,y-7,w-87,4,"#94785c");
-  pixelLine(x+58,y-5,x+74,y+11,"#ad8b60");
-  for(const offset of [23,w-41]) {
-    rect(x+offset,y+19,17,14,"#302b29");
-    rect(x+offset+3,y+21,11,6,"#769486");
-    pixelLine(x+offset+2,y+31,x+offset+14,y+22,"#9c7b56");
+  rect(x-4,y-7,33,4,"#a18a63");
+  rect(x+28,y-3,18,11,"#2c2826");
+  rect(x+32,y-2,6,5,"#a28c69");
+  rect(x+44,y+3,8,7,"#2c2826");
+  rect(x+55,y-7,w-51,4,"#94785c");
+  pixelLine(x+29,y-5,x+43,y+11,"#ad8b60");
+  for(const offset of [13,w-29]) {
+    rect(x+offset,y+19,16,14,"#302b29");
+    rect(x+offset+3,y+21,10,6,"#769486");
+    pixelLine(x+offset+2,y+31,x+offset+13,y+22,"#9c7b56");
   }
-  for(const offset of [7,40,w-24]) rect(x+offset,y+h-5,18,2,"#987152");
+  for(const offset of [5,29,w-22]) rect(x+offset,y+h-5,14,2,"#987152");
 }
 
 function drawRaisedCabin({x,y,w,h,stairs}) {
@@ -3098,7 +3114,7 @@ function drawTourStructure(key) {
   const h=tourAreas[key].house;
   const {x,y,w,h:height}=h;
   if(key==="northMeadow") {
-    drawDomePlan(h);
+    drawDome(h);
   } else if(key==="marina") {
     drawBargeShack(x,y,w,height);
   } else if(key==="eastMeadow") {
@@ -3200,8 +3216,66 @@ function drawDistantLakeShore() {
   }
   rect(0,27,W,3,"#30524d");
   rect(0,30,W,2,"#4d7371");
+  for(const [x,y,w] of [[48,26,12],[115,25,14],[159,27,10],[281,26,13],[336,24,14],[380,27,9]]) {
+    rect(x,y-7,w,7,"#4b3e42");
+    rect(x-1,y-9,w+2,3,"#302b39");
+    rect(x+2,y-11,w-4,2,"#54505a");
+    rect(x+2,y-5,2,3,"#ffd28b");
+    rect(x+w-4,y-5,2,3,"#eab477");
+    ctx.globalAlpha=.45;
+    rect(x+2,32,3,1,"#dfb080");
+    rect(x+w-4,34,2,1,"#dfb080");
+    ctx.globalAlpha=1;
+  }
   for(let x=5;x<W-10;x+=13) {
     rect(x,33+(x%3),8,2,x%2?"#2a5052":"#395d5a");
+  }
+}
+
+function lakeShoreY(x) {
+  for(let i=1;i<lakeShore.length;i++) {
+    const [right,y1]=lakeShore[i];
+    if(x<=right) {
+      const [left,y0]=lakeShore[i-1];
+      return y0+(y1-y0)*(Math.max(left,x)-left)/(right-left);
+    }
+  }
+  return lakeShore.at(-1)[1];
+}
+
+function drawLowerLakeShore() {
+  for(let x=0;x<W;x+=PIXEL) {
+    const bank=Math.round(lakeShoreY(x)/PIXEL)*PIXEL;
+    rect(x,bank-2,PIXEL,3,"#819069");
+    rect(x,bank+1,PIXEL,H-bank-1,"#213f4c");
+    rect(x,bank+1,PIXEL,3,"#3f6570");
+  }
+  const drift=reducedMotion?.matches?0:interior.fireflyTime*.9;
+  for(let i=0;i<23;i++) {
+    const x=(i*57+drift*(1+i%2))%(W-12), width=4+i%7;
+    const y=Math.max(lakeShoreY(x),lakeShoreY(x+width))+5+i%5*2;
+    if(y<H-1) rect(x,y,width,2,i%4?"#325764":"#507477");
+  }
+  for(const x of [28,83,119,164,251,287,320,406]) {
+    const y=lakeShoreY(x);
+    rect(x,y-7,2,7,"#607b4d");
+    rect(x-3,y-3,3,2,"#91a465");
+  }
+}
+
+function drawLakePines() {
+  for(const tree of lakePines) {
+    const [x,base,height]=tree, scale=perceivedScale(tree);
+    if(scale!==1) { ctx.save(); scaleArt(x,base,scale); }
+    rect(x-2,base-8,4,9,"#604a3a");
+    for(let tier=0;tier<4;tier++) {
+      const top=base-height+tier*height*.19;
+      const spread=3+tier*2;
+      rect(x-spread/2,top,spread,3,"#648459");
+      rect(x-spread,top+3,spread*2,5,tier%2?"#315943":"#3b6449");
+      rect(x-spread+2,top+5,spread-1,2,"#547a54");
+    }
+    if(scale!==1) ctx.restore();
   }
 }
 
@@ -3218,16 +3292,17 @@ function drawMeadowGround(north) {
     rect(0,65,W,5,"#9d9463");
     drawTourWater(0,28,W,37,["#182f3b","#223e46","#2d5053","#3c5d5d"],18,.72);
     drawDistantLakeShore();
+    drawLowerLakeShore();
+    drawLakePines();
     for(const [x,y] of [[37,77],[91,82],[139,78],[209,84],[267,79],[368,77]]) {
       rect(x,y,2,9,"#52623d");
       rect(x-4,y+4,4,2,"#627645");
       rect(x,y-3,3,5,"#887354");
     }
   }
-  for(const tree of meadowTrees) {
+  if(north) for(const tree of meadowTrees) {
     const [x,originalY]=tree;
-    if(!north && originalY<80) continue;
-    const y=north && originalY<80?originalY+15:originalY;
+    const y=originalY<80?originalY+15:originalY;
     const scale=perceivedScale(tree);
     if(scale!==1) { ctx.save(); scaleArt(x,y+10,scale); }
     rect(x-2,y-8,10,6,"#416138");
@@ -3354,6 +3429,35 @@ function drawMarinaWater() {
   ctx.globalAlpha=1;
 }
 
+function drawMarinaPilings() {
+  for(const [x,y,h] of [[250,90,12],[246,109,14],[248,129,14],[249,147,10],
+    [245,216,17],[249,239,15],[244,259,13]]) {
+    rect(x-5,y+h,15,2,"#527c83");
+    rect(x,y,6,h,"#624d3d");
+    rect(x,y,2,h-2,"#a78a5c");
+    rect(x-1,y,8,3,"#b59a73");
+    rect(x,y+4,6,2,"#503d34");
+  }
+  // A black-crowned night heron rests on the second piling.
+  rect(247,106,2,4,"#b49768");
+  rect(251,105,2,5,"#b49768");
+  rect(244,97,12,9,"#768687");
+  rect(245,97,8,3,"#253540");
+  rect(250,95,5,7,"#bdc1af");
+  rect(251,93,6,4,"#293944");
+  rect(257,96,6,2,"#b6a277");
+  rect(255,95,2,2,"#d68d74");
+  rect(247,94,4,1,"#cbd1bd");
+}
+
+function drawMarinaGulls() {
+  const t=reducedMotion?.matches?2:interior.fireflyTime;
+  for(let i=0;i<3;i++) {
+    const x=(t*(19+i*4)+i*144)%(W+24)-12;
+    drawFlyingBird(x,68+i*12+Math.sin(t+i)*5,Math.sin(t*8+i)>0,"#efe0b6");
+  }
+}
+
 function drawMarina() {
   drawMarinaWater();
   drawMarinaHorizon();
@@ -3367,16 +3471,19 @@ function drawMarina() {
     rect(x+2,y-3,2,5,"#71704b");
     rect(x+6,y-4,2,6,"#8f8e57");
   }
-  rect(100,159,marinaShore-86,52,"#8d6b45");
-  for(let y=163;y<207;y+=7) rect(103,y,marinaShore-91,2,"#614533");
-  for(const x of [102,152,203,255]) {
-    rect(x,154,6,10,"#5c4230");
-    rect(x,204,6,10,"#5c4230");
+  const {left,top,bottom}=marinaDock, end=marinaShore+14;
+  rect(left,top,end-left,bottom-top,"#8d6b45");
+  for(let y=top+4;y<bottom-3;y+=7) rect(left+3,y,end-left-5,2,"#614533");
+  for(const x of [left+2,left+46,left+91,marinaShore-7]) {
+    rect(x,top-5,6,9,"#5c4230");
+    rect(x,bottom-5,6,9,"#5c4230");
   }
-  pixelLine(102,153,64,143,"#d1a976");
-  pixelLine(204,155,193,141,"#d1a976");
+  pixelLine(left+2,top-5,107,150,"#d1a976");
+  pixelLine(left+72,top-4,190,148,"#d1a976");
   for(const [x,y] of [[277,107],[326,79],[353,210],[283,233]]) rect(x,y,14,3,"#aa966b");
   drawTourStructure("marina");
+  drawMarinaPilings();
+  drawMarinaGulls();
 }
 
 function drawMountainRidge(points,base,color) {
@@ -3514,7 +3621,7 @@ function drawTourArea() {
   if(rainbowTime<=0) points.forEach(([x,y],index)=>drawTourMushroom(x,y,index,style));
   const seated=interior.inCircle;
   drawMeadowCircle(seated,camp,seated && currentTempo()===slowRate);
-  drawBus(parking);
+  drawBus(parking,tourBusScale);
   if(!seated) drawIndoorParty();
   else if(lua) drawLua(lua.x,lua.y,lua.facing);
 
