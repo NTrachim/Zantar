@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zantar the Arcade Game · Version 65</title>
+<title>Zantar the Arcade Game · Version 67</title>
 <style>
   :root { color-scheme: dark; --ink:#050405; --panel:#0f150e; --line:#40512b; --green:#b8dd63; --gold:#f5bd72; --muted:#bbc491; }
   * { box-sizing:border-box; }
@@ -385,7 +385,7 @@ const rooms = {
   lead: {name:"Ryan", role:"lead guitar", beard:true, color:"#de6965", line:"Lua Baby!"},
   rhythm: {name:"Andras", role:"rhythm guitar", color:"#f5bd72", line:"The Blue, the White, or Yellow?"},
   bass: {name:"Todd", role:"bass", color:"#ab9adc", line:"Im all like whatever"},
-  drums: {name:"Nate", role:"drums", bun:true, beard:true, color:"#969da1", line:"Far out!"}
+  drums: {name:"Nate", role:"drums", ponytail:true, beard:true, color:"#17191e", line:"Far out!"}
 };
 const luaBonus = {id:"lua",name:"Lua the Dog",points:1000,heals:1,x:275,y:134,ink:"#d3a477",
   pixels:["0001010","0001111","1111121","0111100","0100100"]};
@@ -683,18 +683,18 @@ function sweepCutoff(position) {
   return open*(520/open)**depth;
 }
 
-function musicCutoff(position,mix) {
-  const automatic=sweepCutoff(position);
-  if(!mix) return automatic;
+function musicCutoff(position,mix,site) {
   const open=Math.min(18000,audio.sampleRate*.45);
-  const elapsed=venueSweep?.site===interior.site?time-venueSweep.start:Infinity;
+  const automatic=site || interior?.key==="tourBus" ? open : sweepCutoff(position);
+  if(!mix) return automatic;
+  const elapsed=venueSweep?.site===site?time-venueSweep.start:Infinity;
   const sweep=elapsed<4?Math.sin(Math.PI*elapsed/4)**2:0;
   const depth=Math.max(mix.filter/100,sweep);
   return Math.min(automatic,open*(150/open)**depth);
 }
 
-function updateMusicSweep(now,mix) {
-  const cutoff=musicCutoff(musicPosition(now),mix);
+function updateMusicSweep(now,mix,site) {
+  const cutoff=musicCutoff(musicPosition(now),mix,site);
   if(Math.abs(cutoff-playingLoop.cutoff)<1) return;
   playingLoop.cutoff=cutoff;
   playingLoop.sweep.frequency.setTargetAtTime(cutoff,now,.018);
@@ -1085,7 +1085,8 @@ function updateVenueEffects(loop,site,mix,rate,now) {
 }
 
 function updateMusic() {
-  const site=interior?.key==="venue"?interior.site:null;
+  const scene=interior?.key;
+  const site=scene==="venue"?interior.site:tourKeys.includes(scene)?scene:null;
   if(activeDrumSite!==site) {
     activeDrumSite=null;
     activeDrumMode="normal";
@@ -1100,7 +1101,7 @@ function updateMusic() {
   if(playingLoop) {
     const now=audio.currentTime;
     updateVenueEffects(playingLoop,site,mix,rate,now);
-    updateMusicSweep(now,mix);
+    updateMusicSweep(now,mix,site);
     if(playingLoop.rate===rate) {
       updateStemMix(playingLoop,mix,rate,now,site);
       return;
@@ -1128,7 +1129,7 @@ function updateMusic() {
   loadOpeningLoop();
   const start=audio.currentTime+.028;
   const output=audio.createGain(), sweep=audio.createBiquadFilter(), dry=audio.createGain();
-  const cutoff=musicCutoff(musicElapsed,mix);
+  const cutoff=musicCutoff(musicElapsed,mix,site);
   sweep.type="lowpass";
   sweep.Q.value=0;
   sweep.frequency.value=cutoff;
@@ -1454,7 +1455,6 @@ function exploreRoom(dx,dy,dt,movementScale=1) {
 
 function openTourArea(key,x,y,dx,dy) {
   const cube={x,y,dx,dy,safe:0};
-  venueSweep=undefined;
   interior={key,cube,inCircle:false,fireflyTime:0};
   stageParty(cube,x-dx*8,y-dy*8);
   showTourAreaHint(key);
@@ -1638,6 +1638,7 @@ function previewTour() {
 }
 
 function openTourBus() {
+  venueSweep=undefined;
   interior={key:"tourBus",cube:{x:208,y:122,dx:0,dy:-1,safe:0}};
   $("hint").textContent="Cosmic Tour Bus. Head to the gold cockpit controls to choose a destination.";
   openTourPicker();
@@ -2382,16 +2383,17 @@ function drawPlayer(actor=player) {
 }
 
 function drawMusician(key,x,y,walking=false,paint=rect) {
-  const {color,bun,beard}=rooms[key];
+  const {color,ponytail,beard}=rooms[key];
   const step=walking?Math.round(Math.sin(time*16+Object.keys(rooms).indexOf(key))*1.5):0;
   const hairColor=key==="drums"?"#674337":"#884d38";
   paint(x-4,y+4+step,3,4,palette.cream);
   paint(x+2,y+4-step,3,4,palette.cream);
   paint(x-5,y-2,10,8,color);
-  if(bun) {
-    paint(x+2,y-13,4,4,hairColor);
-    paint(x+3,y-12,4,3,hairColor);
-    paint(x+3,y-10,2,2,"#a77757");
+  if(ponytail) {
+    paint(x+3,y-7,4,5,hairColor);
+    paint(x+5,y-4,3,6,hairColor);
+    paint(x+4,y-5,2,2,"#b48a62");
+    paint(x+6,y-1,2,2,"#91604a");
   }
   paint(x-3,y-8,6,6,palette.cream);
   paint(x-4,y-10,8,3,beard?hairColor:color);
@@ -2400,10 +2402,11 @@ function drawMusician(key,x,y,walking=false,paint=rect) {
     paint(x-1,y-2,2,2,hairColor);
   }
   if(key==="drums") {
-    paint(x-7,y-2,3,6,"#b5b8b6");
-    paint(x+4,y-2,3,6,"#777f85");
-    paint(x-4,y+1,9,5,palette.gold);
-    paint(x-4,y-1,9,2,palette.cream);
+    paint(x-6,y-2,2,6,"#393b42");
+    paint(x+4,y-2,2,5,"#282b31");
+    paint(x-5,y+2,2,2,palette.cream);
+    paint(x+3,y+2,2,2,palette.cream);
+    paint(x-4,y+4,9,3,palette.gold);
   } else {
     paint(x-5,y+1,6,5,palette.cream);
     paint(x-1,y, key==="bass"?10:8,2,color);
